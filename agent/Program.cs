@@ -6,7 +6,7 @@
 // Nothing is timed or controlled outside a session, which a parent starts from the page. The kids see a round tray
 // icon: the minutes left, II paused, ! time's up, a dash with no session. Its menu asks to start, for more time or a
 // pause, resumes, or ends the session. It warns at 5 and 1 minutes left; at time up a grace follows (the sound off, a
-// countdown bar, the screen covered in its last minute), and then the apps used in the session close and the PC locks.
+// countdown pill that can be dragged but not closed, the screen covered in its last minute), and then the apps used in the session close and the PC locks.
 //
 // It runs in the signed-in user's session (a scheduled task at sign-in, from install.ps1) because only a program in
 // that session can see the foreground window and the input. A hidden window receives Windows' sign-out, shutdown and
@@ -578,21 +578,86 @@ sealed class ParentWindow : Form
     }
 }
 
-/// A red bar across the top of each screen in the grace: it can't be closed and doesn't take the keyboard.
+/// The grace's countdown: a red pill on top of everything that can be dragged anywhere (so it never hides a window's
+/// close button) but not closed, and never takes the keyboard from the game. It remembers where it was dragged.
 sealed class GraceBar : Form
 {
-    readonly Label text;
+    static Point? placed;
+    string text = "";
+    readonly float k;
     protected override bool ShowWithoutActivation => true;
 
-    public GraceBar(Screen s)
+    protected override CreateParams CreateParams
     {
-        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; TopMost = true; ShowInTaskbar = false;
-        Bounds = new Rectangle(s.Bounds.Left, s.Bounds.Top, s.Bounds.Width, 64); BackColor = Color.FromArgb(190, 30, 30);
-        text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI", 20, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter };
-        Controls.Add(text);
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= 0x08000000 /* WS_EX_NOACTIVATE */ | 0x00000080 /* WS_EX_TOOLWINDOW: not in Alt+Tab */;
+            return cp;
+        }
     }
 
-    public void SetLeft(double s) => text.Text = $"Time's up: save and quit. Closing in {(int)s / 60}:{(int)s % 60:00}";
+    public GraceBar()
+    {
+        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; TopMost = true; ShowInTaskbar = false;
+        MaximizeBox = false; MinimizeBox = false; AutoScaleMode = AutoScaleMode.None; DoubleBuffered = true;
+        BackColor = Color.FromArgb(190, 30, 30); Cursor = Cursors.SizeAll;
+        k = DeviceDpi / 96f;
+        Size = new Size((int)(460 * k), (int)(56 * k));
+        using (var path = Pill(new Rectangle(Point.Empty, Size))) Region = new Region(path);
+        var wa = Screen.PrimaryScreen!.WorkingArea;
+        Location = placed ?? new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (int)(12 * k));
+        LocationChanged += (_, _) => { Keep(); placed = Location; };
+    }
+
+    static System.Drawing.Drawing2D.GraphicsPath Pill(Rectangle r)
+    {
+        var p = new System.Drawing.Drawing2D.GraphicsPath();
+        int d = r.Height;
+        p.AddArc(r.Left, r.Top, d, d, 90, 180);
+        p.AddArc(r.Right - d, r.Top, d, d, 270, 180);
+        p.CloseFigure();
+        return p;
+    }
+
+    /// Dragged past the edge, it comes back: some of it always shows on a screen.
+    void Keep()
+    {
+        var wa = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2)).WorkingArea;
+        var x = Math.Clamp(Left, wa.Left, wa.Right - Width);
+        var y = Math.Clamp(Top, wa.Top, wa.Bottom - Height);
+        if (x != Left || y != Top) Location = new Point(x, y);
+    }
+
+    public void SetLeft(double s)
+    {
+        var t = $"Time's up: save and quit · {(int)s / 60}:{(int)s % 60:00}";
+        if (t != text) { text = t; Invalidate(); }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        using var grip = new SolidBrush(Color.FromArgb(150, 255, 255, 255));
+        for (int row = 0; row < 3; row++)                   // a grip: drag here (anywhere works)
+            for (int col = 0; col < 2; col++)
+                g.FillEllipse(grip, (22 + col * 7) * k, (19 + row * 7) * k, 4 * k, 4 * k);
+        using var f = new Font("Segoe UI", 15f, FontStyle.Bold);
+        using var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(text, f, Brushes.White, new RectangleF(30 * k, 0, Width - 44 * k, Height), c);
+    }
+
+    /// The whole pill is a handle: Windows moves it, without activating it.
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_NCHITTEST = 0x84, HTCAPTION = 2, WM_NCLBUTTONDBLCLK = 0xA3, WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
+        if (m.Msg == WM_MOUSEACTIVATE) { m.Result = MA_NOACTIVATE; return; }
+        if (m.Msg == WM_NCLBUTTONDBLCLK) return;            // no maximize on a double-click
+        base.WndProc(ref m);
+        if (m.Msg == WM_NCHITTEST) m.Result = HTCAPTION;
+    }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -644,7 +709,7 @@ sealed class Cover : Form
 
 sealed class Agent : Form
 {
-    public const string Version = "0.6.0";
+    public const string Version = "0.6.1";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
@@ -1136,7 +1201,8 @@ sealed class Agent : Form
             return;
         }
         Sound(true);                                       // again every second: the volume keys can't undo it
-        bars ??= Screen.AllScreens.Select(sc => { var b = new GraceBar(sc); b.Show(); return b; }).ToList();
+        bars ??= new List<GraceBar> { new GraceBar() };
+        foreach (var b in bars) if (!b.Visible) b.Show();
         foreach (var b in bars) { b.SetLeft(left); b.TopMost = true; }
         if (panel.Visible) panel.Refill();
         if (left <= 60 && covers == null)

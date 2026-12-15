@@ -4,7 +4,7 @@ Timed sessions for kids on a shared Windows PC, run from a parent page on your p
 
 A parent presses **Start** on the page, picks the kid and a length, and unlocks the PC. Time counts only while
 the kid is playing: a game pauses after a couple of minutes with no keyboard, mouse or controller input, and a
-browser counts the whole time it's in front. When time is up, the sound mutes, a countdown bar sits on the screen
+browser counts the whole time it's in front. When time is up, the sound mutes, a countdown pill sits on top (it can be dragged aside, not closed)
 and its last minute covers it; then the games used in the session close and the PC locks. **Outside a session
 nothing is counted, recorded or controlled**, so another adult or homework on the same Windows account is left alone.
 
@@ -38,7 +38,7 @@ It's two parts you run yourself, with no cloud service:
 - It isn't a security boundary. The app runs as the signed-in user, so Task Manager can end it; if it stops
   reporting without a goodbye, the page and Discord say so. Use it with kids, not against a determined teenager.
 - Time is counted on the server, so a PC off the network doesn't run its session down.
-- A game in exclusive fullscreen can draw over the countdown bar, and can come out black in a screenshot.
+- A game in exclusive fullscreen can draw over the countdown pill, and can come out black in a screenshot.
 
 ## Install
 
