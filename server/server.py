@@ -239,11 +239,12 @@ class Store:
                 return pid
         return None
 
-    def queue(self, pid, action, value=None):
+    def queue(self, pid, action, value=None, brief=False):
         """Queues a command for a PC and wakes its long poll. Call with LOCK held."""
         self.cmd_seq += 1
         cmds = self.state["pcs"][pid]["commands"]
-        cmds.append({"id": self.cmd_seq, "action": action, "value": value, "at": round(time.time())})
+        cmds.append({"id": self.cmd_seq, "action": action, "value": value, "at": round(time.time()),
+                     **({"brief": True} if brief else {})})   # brief: the server's own note, shown 8 s, not a parent's 30
         del cmds[:-20]
         WAKE.notify_all()
 
@@ -391,7 +392,7 @@ def change_session(store, pid, b, by, t):
         start_session(store, pid, kid, m, by, t)
         if pc["request"] and pc["request"]["kind"] == "start":
             pc["request"] = None
-        store.queue(pid, "message", f"Session started: {mins(m * 60)}" + (f" for {kid}" if kid else "") + ". Have fun!")
+        store.queue(pid, "message", f"Session started: {mins(m * 60)}" + (f" for {kid}" if kid else "") + ". Have fun!", brief=True)
     elif not s:
         return False
     elif b.get("end") is True:
@@ -407,7 +408,7 @@ def change_session(store, pid, b, by, t):
         if b["add"] > 0 and pc["request"] and pc["request"]["kind"] == "more":
             pc["request"] = None
         store.queue(pid, "message", (f"{b['add']} more minutes" if b["add"] > 0 else f"{-b['add']} minutes taken away")
-                    + f": {mins(max(0, s['allowed_s'] - s['counted_s']))} left.")
+                    + f": {mins(max(0, s['allowed_s'] - s['counted_s']))} left.", brief=True)
     elif "paused" in b:
         if not isinstance(b["paused"], bool):
             raise ValueError("paused is true or false")
@@ -1035,7 +1036,7 @@ class Handler(BaseHTTPRequestHandler):
                     pc["request"] = None
                     self.store.event(pid, "answer", by=by, what=r["kind"], allow=allow,
                                      minutes=b.get("minutes") if allow and r["kind"] in ("more", "start") else None)
-                    self.store.queue(pid, "message", msg)
+                    self.store.queue(pid, "message", msg, brief=True)
                     self.store.save()
                     out = pc_view(self.store, pid, t)
                 return self.send(200, out)

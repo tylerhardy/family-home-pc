@@ -518,6 +518,7 @@ class TestStartOnPc(Sessions):
         self.assertEqual((code, r["session"]["kid"]), (200, "Ana"))
         self.assertIn(r["session"]["allowed_s"], (1800, 3600))
         self.assertIn("Session started", r["commands"][0]["value"])
+        self.assertTrue(r["commands"][0]["brief"])
         self.assertEqual(go(kid="Sam")[0], 409)
         self.assertEqual(len(sent), 1)
         self.assertEqual(self.store.events[-1]["by"], "on the PC")

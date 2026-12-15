@@ -162,7 +162,7 @@ sealed class Pads
 
 sealed record Config(string url, string token);
 sealed class Req { public string? kind { get; set; } public double at { get; set; } }
-sealed class Cmd { public long id { get; set; } public string action { get; set; } = ""; public JsonElement value { get; set; } }
+sealed class Cmd { public long id { get; set; } public string action { get; set; } = ""; public JsonElement value { get; set; } public bool brief { get; set; } }
 sealed class Sess
 {
     public string id { get; set; } = "";
@@ -892,7 +892,7 @@ sealed class Cover : Form
 
 sealed class Agent : Form
 {
-    public const string Version = "0.8.2";
+    public const string Version = "0.8.3";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
@@ -1304,7 +1304,7 @@ sealed class Agent : Form
         switch (c.action)
         {
             case "message":
-                if (c.value.ValueKind == JsonValueKind.String) Note.Show(c.value.GetString()!, 30);
+                if (c.value.ValueKind == JsonValueKind.String) Note.Show(c.value.GetString()!, c.brief ? 8 : 30);   // a parent's own message stays longer
                 break;
             case "close":
                 if (c.value.ValueKind == JsonValueKind.Number) CloseApp(c.value.GetInt32());
