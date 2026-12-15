@@ -241,6 +241,7 @@ sealed class Reply
     public int default_minutes { get; set; } = 30;
     public PinRec? pin { get; set; }
     public ParentInfo? parent { get; set; }
+    public bool counting { get; set; } = true;
 }
 
 /// The default speakers' mute switch (Core Audio), so the grace can silence a game without touching its own volume.
@@ -300,7 +301,7 @@ static class Theme
 {
     public static readonly Color Bg = Color.FromArgb(23, 27, 34), Card = Color.FromArgb(31, 36, 45), Line = Color.FromArgb(48, 54, 66),
         Fg = Color.FromArgb(232, 235, 240), Mut = Color.FromArgb(152, 160, 173), Accent = Color.FromArgb(91, 140, 255),
-        Green = Color.FromArgb(52, 178, 102), Orange = Color.FromArgb(230, 140, 30), Red = Color.FromArgb(220, 60, 60), Grey = Color.FromArgb(95, 103, 117);
+        Green = Color.FromArgb(52, 178, 102), Yellow = Color.FromArgb(222, 172, 0), Orange = Color.FromArgb(230, 140, 30), Red = Color.FromArgb(220, 60, 60), Grey = Color.FromArgb(95, 103, 117);
     static Icon? app;
 
     /// The app's own icon at about the size asked for, from the copy built into the exe.
@@ -457,7 +458,8 @@ sealed class StatusPanel : Form
         {
             var m = (int)Math.Ceiling(Math.Max(0, s.left_s) / 60);
             ring = (s.state == "paused" ? "II" : m.ToString(), s.state == "paused" ? "paused" : m == 1 ? "minute left" : "minutes left",
-                    s.allowed_s > 0 ? s.left_s / s.allowed_s : 0, s.state == "paused" ? Theme.Grey : Theme.ForLeft(s.left_s));
+                    s.allowed_s > 0 ? s.left_s / s.allowed_s : 0, s.state == "paused" || !(r?.counting ?? true) ? Theme.Yellow : Theme.ForLeft(s.left_s));
+            if (s.state != "paused" && !(r?.counting ?? true)) ring.small = "not counting";
             line.Text = asked == "more" ? "You asked for more time." : asked == "pause" ? "You asked to pause." : s.state == "paused" ? "The timer is stopped." : "Time counts while you play, and stops when you don't.";
             list.Add((asked == "more" ? "Asked for more time" : "Ask for more time", false, () => _ = agent.Ask("more")));
             list.Add(s.state == "paused" ? ("Resume", true, () => _ = agent.Ask("resume")) : (asked == "pause" ? "Asked to pause" : "Ask to pause", false, () => _ = agent.Ask("pause")));
@@ -919,7 +921,7 @@ sealed class Cover : Form
 
 sealed class Agent : Form
 {
-    public const string Version = "0.8.4";
+    public const string Version = "0.8.5";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
@@ -1018,6 +1020,7 @@ sealed class Agent : Form
         var t = s == null ? "No session: nothing is being timed."
             : s.state == "grace" ? $"Time's up. Save now: closing in {(int)GraceLeft / 60}:{(int)GraceLeft % 60:00}."
             : s.state == "paused" ? "The session is paused."
+            : !last.counting ? $"{Mins(s.left_s)} left, not counting now (no input, or a free app)."
             : $"{Mins(s.left_s)} left" + (s.kid != null ? $" for {s.kid}." : ".");
         if (last.request != null) t += last.request.kind switch { "start" => " You asked to start.", "more" => " You asked for more time.", _ => " You asked for a pause." };
         if (!Online) t += " (Can't reach the server.)";
@@ -1033,12 +1036,13 @@ sealed class Agent : Form
         if (last == null || !Online) { text = "?"; bg = grey; }
         else if (s == null) { text = ""; bg = grey; }
         else if (s.state == "grace") { text = "!"; bg = Color.FromArgb(190, 40, 40); }
-        else if (s.state == "paused") { text = "II"; bg = grey; }
+        else if (s.state == "paused") { text = "II"; bg = Theme.Yellow; }
         else
         {
             var m = (int)Math.Ceiling(Math.Max(0, s.left_s) / 60);
             text = m >= 100 ? $"{m / 60}h" : m.ToString();
-            bg = m <= 5 ? Color.FromArgb(190, 40, 40) : m <= 10 ? Color.FromArgb(200, 110, 0) : Color.FromArgb(31, 138, 76);
+            // Yellow while the time isn't counting (idle, locked, a free app); otherwise by the time left.
+            bg = !last.counting ? Theme.Yellow : m <= 5 ? Color.FromArgb(190, 40, 40) : m <= 10 ? Color.FromArgb(200, 110, 0) : Color.FromArgb(31, 138, 76);
         }
         var key = text + bg.ToArgb();
         if (key != iconKey)
@@ -1076,7 +1080,8 @@ sealed class Agent : Form
             g.FillEllipse(b, 0, 0, sz - 1, sz - 1);
             using var f = new Font("Segoe UI", sz * (text.Length <= 1 ? 0.72f : text.Length == 2 ? 0.6f : 0.44f), FontStyle.Bold, GraphicsUnit.Pixel);
             using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(text, f, Brushes.White, new RectangleF(0, sz / 16f, sz, sz), sf);
+            using var ink = new SolidBrush(bg == Theme.Yellow ? Color.FromArgb(30, 30, 30) : Color.White);   // dark on yellow reads better
+            g.DrawString(text, f, ink, new RectangleF(0, sz / 16f, sz, sz), sf);
         }
         var h = bmp.GetHicon();
         try { return (Icon)Icon.FromHandle(h).Clone(); } finally { Native.DestroyIcon(h); }

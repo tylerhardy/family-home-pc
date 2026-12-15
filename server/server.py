@@ -88,7 +88,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PAGE_VERSION = "0.7.0"
+PAGE_VERSION = "0.8.5"
 MIN_AGENT = (0, 2, 0)        # the oldest PC app that runs commands
 MIN_UPDATER = (0, 4, 0)      # the oldest PC app that can update itself
 MIN_SCREEN = (0, 6, 0)       # the oldest PC app that takes screenshots
@@ -604,7 +604,9 @@ def reply(store, pid, t, cmds):
     st = store.state["settings"]
     return {"session": session_view(store, pc["session"], t), "request": pc["request"], "commands": cmds,
             "grace_minutes": st["grace_minutes"], "kids": st["kids"], "default_minutes": default_minutes(st, day_of(t)),
-            "pin": store.state["pin"]}
+            "pin": store.state["pin"],
+            # Whether the PC's latest report counts: false while idle, locked or on a free app (the icon turns yellow)
+            "counting": bool(pc["session"] and not pc["session"]["paused"] and (store.live.get(pid) or {}).get("active"))}
 
 
 def today_by_kid(store, pid, t):

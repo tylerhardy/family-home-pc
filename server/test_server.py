@@ -144,6 +144,14 @@ class TestCounting(Sessions):
         self.rep(15, exe="msedge.exe", idle_s=900)
         self.assertEqual(self.rep(30, idle_s=900)["session"]["counted_s"], 30)
 
+    def test_the_pc_is_told_when_it_isnt_counting(self):
+        self.start()
+        self.assertTrue(self.rep(0, idle_s=1)["counting"])
+        self.assertFalse(self.rep(15, idle_s=500)["counting"])
+        with S.LOCK:
+            self.session()["paused"] = True
+        self.assertFalse(self.rep(30, idle_s=1)["counting"])
+
     def test_locked_paused_and_free_apps_dont_count(self):
         self.store.state["settings"]["free_apps"] = ["homework.exe"]
         self.start()
