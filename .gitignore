@@ -1,0 +1,6 @@
+__pycache__/
+bin/
+obj/
+out/
+dist/
+server/data/

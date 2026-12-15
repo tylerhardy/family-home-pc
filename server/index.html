@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Family PCs">
+<meta name="theme-color" content="#101418">
+<title>Family PCs</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* the TV companion's look: tabs, short cards sized for a phone held in one hand */
+:root {
+  --bg: #f2f4f7; --card: #ffffff; --fg: #141820; --mut: #5f6775; --line: #dde1e8;
+  --accent: #2c6be0; --on-accent: #fff; --on: #1f8a4c; --warn: #b55d00; --red: #c93636; --bar: #2c6be0;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0e1116; --card: #171b22; --fg: #e8ebf0; --mut: #98a0ad; --line: #2a303a;
+    --accent: #78a6ff; --on-accent: #0e1116; --on: #4cc27d; --warn: #f0a24a; --red: #f06565; --bar: #78a6ff; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font);
+  padding: 0 max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); }
+main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.top { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: max(12px, env(safe-area-inset-top)) 0 4px; display: flex; flex-direction: column; gap: 10px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+h1 { font-size: 24px; margin: 0; display: flex; align-items: center; gap: 10px; }
+h1 img { width: 30px; height: 30px; border-radius: 8px; }
+.timer { display: flex; align-items: center; gap: 16px; }
+.ring { position: relative; width: 104px; height: 104px; flex: none; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 9; }
+.ring .track { stroke: var(--line); }
+.ring .arc { stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.ring .label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.ring .label b { font-size: 28px; font-variant-numeric: tabular-nums; }
+.ring .label span { font-size: 11px; color: var(--mut); }
+.timer .info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.now { display: flex; flex-direction: column; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.now-head { display: flex; align-items: center; gap: 12px; }
+.eq { display: flex; align-items: flex-end; gap: 3px; width: 22px; height: 20px; flex: none; }
+.eq i { width: 5px; height: 30%; background: var(--mut); border-radius: 2px; }
+.eq.on i { background: var(--on); animation: eq 1s ease-in-out infinite; }
+.eq.on i:nth-child(2) { animation-delay: .2s; } .eq.on i:nth-child(3) { animation-delay: .4s; }
+@keyframes eq { 0%, 100% { height: 30%; } 50% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .eq.on i { animation: none; height: 70%; } }
+.shot { width: 100%; border-radius: 10px; border: 1px solid var(--line); cursor: zoom-in; background: #000; min-height: 60px; }
+.idle-card { display: flex; align-items: center; gap: 14px; }
+.idle-card .dot { width: 44px; height: 44px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); display: grid; place-items: center; font-size: 22px; flex: none; }
+.pill.blue { color: var(--accent); border-color: var(--accent); cursor: pointer; }
+#status { color: var(--mut); font-size: 13px; text-align: right; }
+nav { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+nav button { border: 0; background: transparent; min-height: 38px; border-radius: 9px; font-size: 14px; padding: 6px 4px; }
+nav button[aria-selected=true] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tab, #pc-list { display: flex; flex-direction: column; gap: 16px; }
+#week-apps h3:not(:first-child) { margin-top: 14px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 0; }
+h2 .state { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; }
+h3 { font-size: 15px; margin: 0; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; }
+.row > span { min-width: 0; overflow-wrap: anywhere; }
+.sub { color: var(--mut); font-size: 13px; }
+.big { font-size: 20px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.huge { font-size: 34px; font-weight: 700; line-height: 1.1; }
+.on { color: var(--on); } .warn { color: var(--warn); }
+button, input, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-height: 40px; }
+input[type=number] { width: 5.5em; }
+input[type=text], input[type=password] { min-width: 0; flex: 1; }
+input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--accent); }
+button:disabled { opacity: .45; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.danger { color: var(--warn); }
+button.small { min-height: 32px; padding: 4px 10px; font-size: 14px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chips button { flex: 1 1 auto; min-width: 56px; white-space: nowrap; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 8px; padding: 2px 8px; background: var(--bg); border: 1px solid var(--line); color: var(--mut); vertical-align: middle; margin-left: 6px; }
+.pill.warn { color: var(--warn); border-color: var(--warn); }
+.meter { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.meter > div { height: 100%; background: var(--bar); }
+.meter.over > div { background: var(--warn); }
+.list { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.list .row { min-height: 0; padding: 4px 0; border-top: 1px solid var(--line); }
+.list .row:first-child { border-top: 0; }
+details > summary { cursor: pointer; color: var(--mut); font-size: 14px; padding: 4px 0; }
+details[open] > summary { margin-bottom: 8px; }
+form.line { display: flex; gap: 8px; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 90px; }
+.days div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font-size: 11px; color: var(--mut); gap: 2px; }
+.days i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--bar); min-height: 2px; }
+.days i.over { background: var(--warn); }
+.ev { display: grid; grid-template-columns: 4.5em 1fr; gap: 8px; font-size: 14px; padding: 4px 0; border-top: 1px solid var(--line); }
+.ev:first-child { border-top: 0; }
+.ev time { color: var(--mut); font-variant-numeric: tabular-nums; }
+.day-h { font-size: 13px; font-weight: 600; color: var(--mut); margin-top: 8px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; margin: 0; user-select: all; }
+#toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 3; max-width: calc(100% - 32px); }
+#ask { border: 2px solid var(--accent); border-radius: 16px; background: var(--card); color: var(--fg); padding: 20px; width: min(440px, calc(100% - 32px)); }
+#ask[open] { display: flex; flex-direction: column; gap: 14px; }
+#ask::backdrop { background: rgba(0, 0, 0, .45); }
+#ask .later { border: 0; background: transparent; color: var(--mut); }
+#ask-bar { border: 0; border-radius: 10px; background: var(--warn); color: var(--on-accent); font-weight: 600; min-height: 40px; padding: 8px 12px; text-align: left; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <header><h1><img src="icon.svg" alt="">Family PCs</h1><div id="status">Loading…</div></header>
+    <nav role="tablist" aria-label="Sections">
+      <button role="tab" data-tab="today">Today</button>
+      <button role="tab" data-tab="activity">Activity</button>
+      <button role="tab" data-tab="rules">Rules</button>
+      <button role="tab" data-tab="pcs">PCs</button>
+    </nav>
+    <button id="ask-bar" hidden></button>
+  </div>
+
+  <div class="tab" data-tab="today" id="today"></div>
+
+  <div class="tab" data-tab="activity">
+    <section>
+      <h2>Last 7 days, per kid</h2>
+      <div id="weeks"></div>
+    </section>
+    <section>
+      <h2>Sessions</h2>
+      <div id="sessions" class="sub">Loading…</div>
+    </section>
+    <section>
+      <div class="row"><h2>What happened</h2><select id="ev-pc" aria-label="Which PC"></select></div>
+      <div id="events" class="sub">Loading…</div>
+    </section>
+  </div>
+
+  <div class="tab" data-tab="rules">
+    <section aria-labelledby="h-kids">
+      <h2 id="h-kids">Kids</h2>
+      <label for="kids" class="sub">Names to pick from when a session starts (comma-separated)</label>
+      <input type="text" id="kids" autocomplete="off" placeholder="e.g. Sam, Alex">
+    </section>
+    <section aria-labelledby="h-time">
+      <h2 id="h-time">Session length</h2>
+      <div class="sub">What Start offers first. You can pick another length each time.</div>
+      <div class="row"><label for="session_weekday">Monday to Friday (minutes)</label><input type="number" id="session_weekday" min="1" max="600" inputmode="numeric"></div>
+      <div class="row"><label for="session_weekend">Saturday and Sunday (minutes)</label><input type="number" id="session_weekend" min="1" max="600" inputmode="numeric"></div>
+      <div class="row"><label for="grace_minutes">Time to save after time's up (minutes)</label><input type="number" id="grace_minutes" min="1" max="15" inputmode="numeric"></div>
+      <div class="sub">During that time the sound is off, a countdown bar sits on top of the screen, and the last minute
+        covers the screen. Then every app used in the session closes and the PC locks.</div>
+    </section>
+    <section aria-labelledby="h-count">
+      <h2 id="h-count">What counts in a session</h2>
+      <div class="sub">A game stops counting after a few minutes with no keyboard, mouse or controller (a loading screen, a
+        cutscene, walking away). A browser counts the whole time it's in front. A locked screen, a paused session and a
+        free app never count. Outside a session nothing counts.</div>
+      <div class="row"><label for="idle_minutes">A game pauses after no input for (minutes)</label><input type="number" id="idle_minutes" min="1" max="30" inputmode="numeric"></div>
+      <label for="browsers" class="sub">Browsers: always count (program names, comma-separated)</label>
+      <input type="text" id="browsers" autocomplete="off" spellcheck="false">
+      <label for="free_apps" class="sub">Free apps: never count (program names, comma-separated; a session's open apps list shows each name)</label>
+      <input type="text" id="free_apps" autocomplete="off" spellcheck="false" placeholder="e.g. winword.exe, spotify.exe">
+    </section>
+    <section aria-labelledby="h-weekly">
+      <h2 id="h-weekly">Weekly summary</h2>
+      <div class="row"><label for="weekly_summary">Post each kid's week to Discord on Sunday evening</label><input type="checkbox" id="weekly_summary"></div>
+      <div class="sub">Time, sessions and top apps per kid, against the week before.</div>
+    </section>
+    <button class="primary" id="save-rules">Save rules</button>
+    <section aria-labelledby="h-pin" style="margin-top:16px">
+      <h2 id="h-pin">Parent PIN on the PC</h2>
+      <div class="sub">The PC app's Parent button asks for this PIN (not the Windows one), then lets you start a session, change
+        the time, pause, end it, or close the app until the next sign-in, right on the PC. Five wrong tries lock it for 10
+        minutes and send an alert. Use 6 or more characters: the PC keeps a scrambled copy so the app can still be closed
+        when the server is down, and a short PIN could be guessed from it.</div>
+      <div class="sub" id="pin-state"></div>
+      <form id="pin-form" class="row"><input type="password" id="pin" autocomplete="new-password" minlength="4" maxlength="32" placeholder="New PIN" aria-label="New PIN">
+        <button class="primary" type="submit">Set PIN</button><button type="button" class="danger" id="pin-clear">Remove</button></form>
+    </section>
+  </div>
+
+  <div class="tab" data-tab="pcs">
+    <div id="pc-list"></div>
+    <section aria-labelledby="h-add">
+      <h2 id="h-add">Add a PC</h2>
+      <form id="add-form" class="line" autocomplete="off"><input type="text" id="add-name" maxlength="40" placeholder="e.g. Kids' PC" aria-label="PC name"><button class="primary" type="submit">Add</button></form>
+      <div id="add-done" hidden>
+        <div>On that PC, download both files below to one folder, then run this in PowerShell from that folder. The key is
+          shown this once; if it's lost, remove the PC and add it again.</div>
+        <pre id="add-cmd"></pre>
+      </div>
+    </section>
+    <section aria-labelledby="h-app">
+      <h2 id="h-app">The PC app</h2>
+      <div class="sub" id="agent-files"></div>
+      <div class="sub">To update a PC, download both files to one folder on it and run
+        <code>powershell -ExecutionPolicy Bypass -File .\install.ps1</code> there. It keeps the PC's key.</div>
+    </section>
+    <div class="sub" id="ver" style="text-align:center"></div>
+  </div>
+</main>
+
+<dialog id="ask" aria-labelledby="ask-h">
+  <h2 id="ask-h">Request</h2>
+  <div class="big" id="ask-text"></div>
+  <div class="sub" id="ask-sub"></div>
+  <div id="ask-body" style="display:flex;flex-direction:column;gap:12px"></div>
+  <button class="later" id="ask-later">Later</button>
+</dialog>
+<div id="toast" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let doc = null, toastT = 0, activity = null;
+function toast(t) { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $("toast").hidden = true, 3000); }
+const mins = s => { const m = Math.round(Math.abs(s) / 60); return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""); };
+const mmss = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const ago = t => { const s = Date.now() / 1000 - t; return s < 120 ? "just now" : s < 7200 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; };
+const prog = exe => exe ? exe.replace(/\.exe$/i, "") : "Nothing";
+const label = (name, exe) => name || prog(exe);
+const kidName = k => k || "Session";
+const lowest = n => Math.min(n.idle_s ?? 1e9, n.pad_idle_s ?? 1e9);
+function el(tag, attrs = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "class") e.className = v; else if (k.startsWith("on")) e[k] = v; else if (v !== false && v != null) e.setAttribute(k, v); } for (const k of kids) if (k != null && k !== false) e.append(k); return e; }
+
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+async function act(fn, ok) { try { await fn(); if (ok) toast(ok); load(); } catch (e) { toast("Didn't work: " + e.message); } }
+const session = (pc, body, ok) => act(() => api("PUT", "api/session?id=" + pc.id, body), ok);
+const command = (pc, action, value, ok) => act(() => api("PUT", "api/command?id=" + pc.id, { action, value }), ok);
+
+// Tabs -----------------------------------------------------------------------------------------------------------
+let tab = "today";
+try { tab = localStorage.getItem("pc-tab") || "today"; } catch (_) {}
+const tabScroll = {};
+function showTab(t) {
+  tabScroll[tab] = window.scrollY;
+  const from = tab;
+  tab = ["today", "activity", "rules", "pcs"].includes(t) ? t : "today";
+  try { localStorage.setItem("pc-tab", tab); } catch (_) {}
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", b.dataset.tab === tab);
+  for (const d of document.querySelectorAll("div.tab")) d.hidden = d.dataset.tab !== tab;
+  if (tab === "activity") loadActivity();
+  if (tab !== from) window.scrollTo({ top: tabScroll[tab] || 0, behavior: "instant" });
+}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => showTab(b.dataset.tab);
+
+// A kid picker and a length picker, for Start and for answering "ask to start". Kept across the 5 s refresh. --------
+const picks = {};
+function picker(key, onGo, goText) {
+  const kids = doc.settings.kids;
+  const p = picks[key] ||= { kid: kids.length === 1 ? kids[0] : null, len: doc.default_minutes };
+  if (p.kid && !kids.includes(p.kid)) p.kid = null;
+  const lens = [...new Set([15, 30, 45, 60, doc.default_minutes, p.len])].sort((a, b) => a - b);
+  const go = el("button", { class: "primary" });
+  const kidRow = el("div", { class: "chips" }), lenRow = el("div", { class: "chips" });
+  const paint = () => {
+    for (const b of kidRow.children) b.className = b.dataset.v === p.kid ? "primary" : "";
+    for (const b of lenRow.children) b.className = Number(b.dataset.v) === p.len ? "primary" : "";
+    go.disabled = kids.length > 0 && !p.kid;
+    go.textContent = goText + (p.kid ? " for " + p.kid : "") + " · " + mins(p.len * 60);
+  };
+  for (const k of kids) kidRow.append(el("button", { "data-v": k, onclick: () => { p.kid = k; paint(); } }, k));
+  for (const m of lens) lenRow.append(el("button", { "data-v": m, onclick: () => { p.len = m; paint(); } }, mins(m * 60)));
+  lenRow.append(el("button", { onclick: () => { const v = parseInt(prompt("Minutes (1 to 600)", p.len), 10); if (v >= 1 && v <= 600) { p.len = v; load(); } } }, "Other"));
+  go.onclick = () => { delete picks[key]; onGo(p.kid, p.len); };
+  paint();
+  return el("div", { style: "display:flex;flex-direction:column;gap:10px" },
+    kids.length ? kidRow : el("div", { class: "sub" }, "Add the kids' names on the Rules tab to track time per kid."), lenRow, go);
+}
+
+// Today ----------------------------------------------------------------------------------------------------------
+function ringEl(frac, color, big, small) {
+  const ns = "http://www.w3.org/2000/svg", C = 2 * Math.PI * 42, svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  for (const [cls, dash] of [["track", null], ["arc", Math.max(0, Math.min(1, frac)) * C]]) {
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", 50); c.setAttribute("cy", 50); c.setAttribute("r", 42); c.setAttribute("class", cls);
+    if (dash !== null) { c.setAttribute("stroke-dasharray", dash + " " + C); c.style.stroke = color; if (!dash) c.style.display = "none"; }
+    svg.append(c);
+  }
+  return el("div", { class: "ring" }, svg, el("div", { class: "label" }, el("b", {}, big), el("span", {}, small)));
+}
+const leftColor = s => s <= 300 ? "var(--red)" : s <= 600 ? "var(--warn)" : "var(--on)";
+
+function stateOf(pc) {
+  if (pc.online) {
+    const s = pc.session;
+    if (s) return s.state === "grace" ? ["Time's up", "warn"] : s.state === "paused" ? ["Paused", ""] : pc.use === "locked" ? ["Locked", ""] : pc.use === "active" ? ["Playing", "on"] : ["Idle", ""];
+    return [pc.use === "locked" ? "Locked · no session" : pc.use === "active" ? "In use · no session" : "Idle · no session", ""];
+  }
+  if (!pc.last_seen) return ["Waiting for the PC app", ""];
+  if (pc.bye) return [({ shutdown: "Off", logoff: "Signed out", sleep: "Asleep" }[pc.bye] || "Offline") + " · " + ago(pc.last_seen), ""];
+  return ["Not reporting · " + ago(pc.last_seen), "warn"];
+}
+const open = {};   // which <details> the parent opened, kept across the 5 s refresh
+function keep(key, d) { d.open = !!open[key]; d.ontoggle = () => open[key] = d.open; return d; }
+
+function pcCard(pc) {
+  const [state, cls] = stateOf(pc), s = pc.session, can = pc.commands_ok && pc.online;
+  const card = el("section", { "aria-label": pc.name }, el("h2", {}, pc.name, el("span", { class: "state " + cls }, state)));
+  if (pc.update) card.querySelector("h2").append(el("span", { class: "pill blue", onclick: () => showTab("pcs") }, "update"));
+  if (!s) {
+    card.append(el("div", { class: "idle-card" }, el("div", { class: "dot" }, "🕒"),
+      el("div", {}, el("div", { class: "big" }, "No session"),
+        el("div", { class: "sub" }, "Nothing is counted or controlled. Start one when a kid's turn begins, then unlock the PC."))));
+    if (pc.commands_ok) card.append(picker(pc.id, (kid, m) => session(pc, { start: true, kid, minutes: m }, "Started" + (kid ? " for " + kid : "")), "Start"));
+  } else {
+    const n = pc.now, over = s.state === "grace";
+    const frac = over ? s.grace_left_s / (doc.settings.grace_minutes * 60) : s.left_s / s.allowed_s;
+    const color = over ? "var(--red)" : s.state === "paused" ? "var(--mut)" : leftColor(s.left_s);
+    const big = over ? mmss(s.grace_left_s) : s.state === "paused" ? "II" : String(Math.ceil(s.left_s / 60));
+    const small = over ? "to save" : s.state === "paused" ? "paused" : Math.ceil(s.left_s / 60) === 1 ? "min left" : "mins left";
+    card.append(el("div", { class: "timer" }, ringEl(frac, color, big, small),
+      el("div", { class: "info" }, el("div", { class: "big" }, kidName(s.kid), s.state === "paused" ? el("span", { class: "pill" }, "Paused") : null),
+        el("div", { class: "sub" }, "since " + clock(s.start) + " · " + mins(s.allowed_s) + " session"),
+        el("div", { class: "sub" }, mins(s.counted_s) + " played" + (over ? " · closing and locking at 0:00" : "")))));
+    if (n) card.append(nowPlaying(pc, n));
+    if (over && s.played_on) card.append(el("div", { class: "warn" }, "Still playing after time was up."));
+    card.append(el("div", { class: "chips" },
+      el("button", { onclick: () => session(pc, { add: -5 }, "5 min taken away") }, "−5"),
+      el("button", { onclick: () => session(pc, { add: 5 }, "5 min added") }, "+5"),
+      el("button", { onclick: () => session(pc, { add: 15 }, "15 min added") }, "+15"),
+      el("button", { onclick: () => session(pc, { add: 30 }, "30 min added") }, "+30"),
+      over ? null : el("button", { onclick: () => session(pc, { paused: s.state !== "paused" }, s.state === "paused" ? "Resumed" : "Paused") }, s.state === "paused" ? "Resume" : "Pause")));
+    card.append(el("button", { class: "danger", onclick: () => { if (confirm("End " + kidName(s.kid) + "'s session now? The apps used in it close and the PC locks.")) session(pc, { end: true }, "Ending: closing apps and locking"); } },
+      "End now: close the games and lock"));
+    if (can && n && n.apps && n.apps.length) {
+      const list = el("div", { class: "list" });
+      for (const a of n.apps) list.append(el("div", { class: "row" },
+        el("span", {}, label(a.name, a.exe), el("br"), el("span", { class: "sub" }, a.exe + (a.title && a.title !== a.name ? " · " + a.title : ""))),
+        el("button", { class: "small danger", onclick: () => { if (confirm("Close " + label(a.name, a.exe) + " on " + pc.name + "? Unsaved work in it is lost.")) command(pc, "close", a.pid, "Closing " + label(a.name, a.exe)); } }, "Close")));
+      card.append(keep(pc.id + "apps", el("details", {}, el("summary", {}, "Open apps (" + n.apps.length + ")"), list)));
+    }
+    if (pc.session_apps.length) {
+      const list = el("div", { class: "list" });
+      for (const a of pc.session_apps.slice(0, 10)) list.append(el("div", { class: "row" }, el("span", {}, label(a.name, a.exe)),
+        el("span", { class: "sub" }, mins(a.counted_s) + (a.front_s - a.counted_s >= 60 ? " · " + mins(a.front_s - a.counted_s) + " not counted" : ""))));
+      card.append(keep(pc.id + "sapps", el("details", {}, el("summary", {}, "Apps this session"), list)));
+    }
+  }
+  if (pc.online && !pc.commands_ok) card.append(el("div", { class: "sub warn" }, "This PC runs app " + (pc.version || "?") + ", which can't run sessions or commands: update it from the PCs tab."));
+  if (pc.today.length) card.append(el("div", { class: "sub" }, "Today: " + pc.today.map(k => kidName(k.kid) + " " + mins(k.counted_s) + (k.sessions > 1 ? " (" + k.sessions + " sessions)" : "")).join(" · ")));
+
+  const f = el("form", { class: "line", autocomplete: "off" }, el("input", { type: "text", maxlength: 200, placeholder: "Message on the screen", "aria-label": "Message to " + pc.name }),
+    el("button", { type: "submit", disabled: !can }, "Send"));
+  f.onsubmit = e => { e.preventDefault(); const v = f.elements[0].value.trim(); if (!v) return; f.elements[0].value = ""; f.elements[0].blur(); command(pc, "message", v, "Sent"); };
+  const power = (action, what, warn) => el("button", { class: warn ? "danger" : "", disabled: !can,
+    onclick: () => { if (confirm(what + " " + pc.name + " now?" + (warn ? " Unsaved work is lost." : ""))) command(pc, action, null, what + ": sent"); } }, what);
+  card.append(keep(pc.id + "more", el("details", {}, el("summary", {}, "Message, lock, restart, shut down"),
+    el("div", { style: "display:flex;flex-direction:column;gap:12px" }, f,
+      el("div", { class: "chips" }, power("lock", "Lock"), power("signout", "Sign out", true), power("restart", "Restart", true), power("shutdown", "Shut down", true))))));
+  return card;
+}
+
+// Now playing and a look at the screen ---------------------------------------------------------------------------
+const shotUrl = {};   // pc id -> object URL of the screenshot shown, by its time
+function nowPlaying(pc, n) {
+  const what = n.locked ? "Locked screen" : n.exe ? label(n.name, n.exe) : "The desktop";
+  const state = n.locked ? "" : n.active ? "playing" : "in front, not counting";
+  const box = el("div", { class: "now" },
+    el("div", { class: "now-head" }, el("span", { class: "eq" + (n.active && !n.locked ? " on" : "") }, el("i"), el("i"), el("i")),
+      el("div", { style: "min-width:0" }, el("div", { class: "sub" }, "Now " + (state || "")),
+        el("div", { class: "big" }, what),
+        el("div", { class: "sub" }, [n.title && n.title !== n.name && n.title !== what ? n.title : null,
+          n.since ? "for " + mins(Date.now() / 1000 - n.since) : null, n.pad ? "🎮 controller" : null,
+          lowest(n) >= 60 && lowest(n) < 1e9 ? "no input for " + mins(lowest(n)) : null].filter(Boolean).join(" · ")))));
+  const waiting = pc.shot_asked;
+  const btn = el("button", { disabled: !pc.online || !pc.screen_ok || waiting, onclick: () => peek(pc) },
+    waiting ? "Taking a look…" : pc.shot_at ? "👁 Look again" : "👁 Look at the screen");
+  box.append(btn);
+  if (!pc.screen_ok && pc.online) box.append(el("div", { class: "sub" }, "Looking at the screen needs PC app 0.6.0: update it from the PCs tab."));
+  if (pc.shot_at) {
+    const img = el("img", { class: "shot", alt: "The screen of " + pc.name + " at " + clock(pc.shot_at) });
+    const key = pc.id + ":" + pc.shot_at;
+    if (shotUrl[pc.id] && shotUrl[pc.id].key === key) img.src = shotUrl[pc.id].url;
+    else fetch("api/screenshot?id=" + pc.id, { cache: "no-store" }).then(r => r.ok ? r.blob() : null).then(b => {
+      if (!b) return;
+      if (shotUrl[pc.id]) URL.revokeObjectURL(shotUrl[pc.id].url);
+      shotUrl[pc.id] = { key, url: URL.createObjectURL(b) }; img.src = shotUrl[pc.id].url;
+    });
+    img.onclick = () => { if (img.src) window.open(img.src, "_blank"); };
+    box.append(img, el("div", { class: "sub" }, "Taken " + new Date(pc.shot_at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })
+      + " · tap to open full size · kept 10 min, never saved"));
+  }
+  return box;
+}
+let peekTimer;
+async function peek(pc) {
+  try { await api("PUT", "api/command?id=" + pc.id, { action: "screenshot", value: null }); }
+  catch (e) { return toast("Can't look: " + e.message); }
+  toast("Taking a look…"); load();
+  clearInterval(peekTimer);
+  let n = 0;   // a screenshot takes a second or two: check often for a little while
+  peekTimer = setInterval(() => { load(); if (++n > 15) clearInterval(peekTimer); }, 1500);
+}
+
+// Requests -------------------------------------------------------------------------------------------------------
+const later = {};   // requests put off with Later, by PC and time asked
+const askWhat = { start: "Asks to start a session", more: "Asks for more time", pause: "Asks to pause" };
+function asks() { return doc.pcs.filter(p => p.request); }
+function renderAsks() {
+  const a = asks();
+  $("ask-bar").hidden = !a.length;
+  if (a.length) $("ask-bar").textContent = a.map(p => ((p.session && p.session.kid) || p.name) + ": " + askWhat[p.request.kind].toLowerCase()).join(" · ") + " ›";
+  if ($("ask").open && !a.some(p => p.id === $("ask").dataset.pc && String(p.request.at) === $("ask").dataset.at)) $("ask").close();
+  const next = a.find(p => !later[p.id + p.request.at]);
+  if (next && !$("ask").open) openAsk(next);
+}
+function openAsk(pc) {
+  const r = pc.request, s = pc.session;
+  $("ask").dataset.pc = pc.id; $("ask").dataset.at = String(r.at);
+  $("ask-h").textContent = pc.name + " · " + clock(r.at);
+  $("ask-text").textContent = (s && s.kid ? s.kid + " · " : "") + askWhat[r.kind];
+  $("ask-sub").textContent = s ? mins(s.counted_s) + " used, " + (s.state === "grace" ? "time's up" : mins(s.left_s) + " left")
+    : (pc.today.length ? "Today: " + pc.today.map(k => kidName(k.kid) + " " + mins(k.counted_s)).join(" · ") : "No time used today");
+  const answer = body => { $("ask").close(); act(() => api("PUT", "api/answer?id=" + pc.id, body), body.allow ? "Allowed" : "Told not now"); };
+  const no = el("button", { class: "danger", onclick: () => answer({ allow: false }) }, "Not now");
+  if (r.kind === "start") $("ask-body").replaceChildren(picker("ask" + pc.id, (kid, m) => answer({ allow: true, kid, minutes: m }), "Start"), no);
+  else if (r.kind === "more") $("ask-body").replaceChildren(el("div", { class: "chips" }, ...[5, 15, 30].map(m => el("button", { class: "primary", onclick: () => answer({ allow: true, minutes: m }) }, "+" + m + " min")), no));
+  else $("ask-body").replaceChildren(el("div", { class: "chips" }, el("button", { class: "primary", onclick: () => answer({ allow: true }) }, "Pause"), no));
+  $("ask-later").onclick = () => { later[pc.id + r.at] = true; $("ask").close(); };
+  if (!$("ask").open) $("ask").showModal();
+}
+$("ask-bar").onclick = () => { const a = asks(); if (a.length) openAsk(a[0]); };
+
+// Activity -------------------------------------------------------------------------------------------------------
+function renderWeeks() {
+  const w = doc.week, kids = Object.keys(w.kids);
+  if (!kids.length) return $("weeks").replaceChildren("No sessions yet.");
+  const max = Math.max(...kids.flatMap(k => w.kids[k]), doc.default_minutes * 60, 1);
+  $("weeks").replaceChildren(...kids.map(k => {
+    const days = el("div", { class: "days", "aria-label": kidName(k) + ", last 7 days" });
+    w.kids[k].forEach((v, i) => days.append(el("div", { title: mins(v) }, el("span", {}, v ? Math.round(v / 60) : ""),
+      el("i", { style: "height:" + Math.round(v / max * 60) + "px" }), new Date(w.days[i] + "T12:00").toLocaleDateString([], { weekday: "short" }))));
+    return el("div", {}, el("div", { class: "row" }, el("h3", {}, kidName(k)), el("span", { class: "sub" }, mins(w.kids[k].reduce((a, b) => a + b, 0)) + " this week")), days);
+  }));
+}
+const whyText = { time: "time ran out", parent: "ended by a parent", kid: "stopped on their own", away: "PC left locked or asleep", logoff: "signed out", shutdown: "shut down", replaced: "a new session started" };
+const evText = e => {
+  const by = e.by ? e.by + ": " : "", who = e.kid ? e.kid + " " : "";
+  switch (e.k) {
+    case "hello": return "PC app started" + (e.version ? " (" + e.version + ")" : "");
+    case "front": return label(e.name, e.exe);
+    case "bye": return ({ shutdown: "Shut down", logoff: "Signed out", sleep: "Went to sleep" }[e.why] || "Said goodbye");
+    case "start": return by + "started " + (e.kid ? e.kid + "'s " : "a ") + e.minutes + " min session";
+    case "end": return "Session ended" + (e.kid ? " for " + e.kid : "") + ": " + (whyText[e.why] || e.why) + " · " + mins(e.counted || 0);
+    case "timeup": return "⏰ " + who + "time's up: grace started";
+    case "played_on": return "🎮 " + who + "kept playing after time was up";
+    case "silent": return "⚠️ Stopped reporting without a goodbye";
+    case "asked": return "🙋 " + who + (askWhat[e.what] || e.what).toLowerCase();
+    case "answer": return by + (e.allow ? ({ start: "started a session", more: "gave " + e.minutes + " min", pause: "paused" }[e.what] || "allowed") : "said not now");
+    case "time": return by + (e.reset ? "reset today" : (e.add > 0 ? "added " : "took away ") + Math.abs(e.add) + " min");
+    case "pause": return by + "paused";
+    case "resume": return (e.by === "the PC" ? "Resumed from the PC" : by + "resumed");
+    case "command": return by + (e.action === "message" ? "message “" + e.text + "”" : e.action === "close" ? "closed " + (e.exe || "an app") : e.action === "update" ? "updated the app to " + e.version : e.action === "screenshot" ? "looked at the screen" : e.action);
+    case "quit": return by + "closed the PC app until the next sign-in";
+    case "pin_locked": return "🔒 Too many wrong parent PINs: locked for 10 min";
+    default: return e.k;
+  }
+};
+function renderActivity() {
+  if (!activity || !doc) return;
+  renderWeeks();
+  const ss = activity.sessions.slice().reverse().slice(0, 50);
+  $("sessions").replaceChildren(...(ss.length ? ss.map(x => {
+    const apps = Object.entries(x.apps).filter(([, a]) => a.front_s >= 60).sort((a, b) => b[1].counted_s - a[1].counted_s).slice(0, 4).map(([exe, a]) => label(a.name, exe));
+    return el("div", { class: "ev" }, el("time", {}, clock(x.start)), el("span", {},
+      el("b", {}, kidName(x.kid)), " · " + mins(x.counted_s) + " of " + mins(x.allowed_s) + " · " + (whyText[x.why] || x.why),
+      el("br"), el("span", { class: "sub" }, new Date(x.start * 1000).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + (doc.pcs.length > 1 ? " · " + x.pc_name : "") + (apps.length ? " · " + apps.join(", ") : ""))));
+  }) : ["No sessions yet."]));
+  $("sessions").className = ss.length ? "" : "sub";
+  const sel = $("ev-pc"), want = sel.value;
+  sel.replaceChildren(el("option", { value: "" }, "All PCs"), ...doc.pcs.map(p => el("option", { value: p.id }, p.name)));
+  sel.value = want;
+  const evs = activity.events.filter(e => !sel.value || e.pc === sel.value).slice().reverse().slice(0, 200);
+  const out = []; let lastDay = "";
+  for (const e of evs) {
+    const d = new Date(e.t * 1000).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+    if (d !== lastDay) { out.push(el("div", { class: "day-h" }, d)); lastDay = d; }
+    out.push(el("div", { class: "ev" }, el("time", {}, clock(e.t)), el("span", {}, (doc.pcs.length > 1 && !sel.value ? e.pc_name + " · " : "") + evText(e))));
+  }
+  $("events").replaceChildren(...(out.length ? out : ["Nothing yet."]));
+  $("events").className = out.length ? "" : "sub";
+}
+$("ev-pc").onchange = renderActivity;
+async function loadActivity() { try { activity = await api("GET", "api/activity?days=7"); renderActivity(); } catch (e) { $("events").textContent = "Can't load: " + e.message; } }
+
+// Rules ----------------------------------------------------------------------------------------------------------
+const RULES = ["kids", "session_weekday", "session_weekend", "grace_minutes", "idle_minutes", "browsers", "free_apps", "weekly_summary"];
+function renderRules() {
+  const s = doc.settings, idle = id => document.activeElement !== $(id) && !$(id).dataset.dirty;
+  for (const k of ["session_weekday", "session_weekend", "grace_minutes", "idle_minutes"]) if (idle(k)) $(k).value = s[k];
+  for (const k of ["kids", "browsers", "free_apps"]) if (idle(k)) $(k).value = s[k].join(", ");
+  if (idle("weekly_summary")) $("weekly_summary").checked = s.weekly_summary;
+  $("pin-state").textContent = doc.pin_set ? "A PIN is set." : "No PIN yet: the Parent button on the PC does nothing until you set one.";
+  $("pin-clear").hidden = !doc.pin_set;
+}
+$("pin-form").onsubmit = async e => {
+  e.preventDefault(); const pin = $("pin").value;
+  if (pin.length < 4) return toast("The PIN is 4 to 32 characters");
+  try { await api("PUT", "api/pin", { pin }); $("pin").value = ""; toast("PIN set"); load(); }
+  catch (err) { toast("Not set: " + err.message); }
+};
+$("pin-clear").onclick = () => { if (confirm("Remove the parent PIN? The Parent button on the PC stops working.")) act(() => api("PUT", "api/pin", { pin: null }), "PIN removed"); };
+for (const id of RULES) $(id).oninput = () => $(id).dataset.dirty = 1;
+$("save-rules").onclick = async () => {
+  const num = k => Number($(k).value), list = k => $(k).value.split(",").map(x => x.trim()).filter(Boolean);
+  try {
+    await api("PUT", "api/settings", { kids: list("kids"), session_weekday: num("session_weekday"), session_weekend: num("session_weekend"),
+      grace_minutes: num("grace_minutes"), idle_minutes: num("idle_minutes"), browsers: list("browsers"), free_apps: list("free_apps"),
+      weekly_summary: $("weekly_summary").checked });
+    for (const id of RULES) delete $(id).dataset.dirty;
+    toast("Saved"); load();
+  } catch (e) { toast("Not saved: " + e.message); }
+};
+
+// PCs ------------------------------------------------------------------------------------------------------------
+function pcRow(pc) {
+  const [state, cls] = stateOf(pc);
+  return el("section", { "aria-label": pc.name }, el("h2", {}, pc.name, el("span", { class: "state " + cls }, state)),
+    el("div", { class: "sub" }, ["PC app " + (pc.version || "not seen yet") + (pc.version && !pc.commands_ok ? " (update it)" : ""),
+      pc.added ? "added " + new Date(pc.added * 1000).toLocaleDateString() : null].filter(Boolean).join(" · ")),
+    pc.update ? (pc.self_update
+      ? el("button", { class: "primary", disabled: !pc.online, onclick: () => { if (confirm("Update " + pc.name + " to app " + pc.update + "? It restarts in a few seconds; a session keeps going.")) command(pc, "update", null, "Updating " + pc.name); } },
+          "Update to " + pc.update + (pc.online ? "" : " (when it's on)"))
+      : el("div", { class: "sub warn" }, "App " + pc.update + " is ready. This PC's app is too old to update itself: download both files below on it and run install.ps1 once; later updates are a button here."))
+      : null,
+    el("div", { class: "chips" },
+      el("button", { onclick: () => { const name = prompt("New name for " + pc.name, pc.name); if (name) act(() => api("PUT", "api/pcs?id=" + pc.id, { name }), "Renamed"); } }, "Rename"),
+      el("button", { class: "danger", onclick: () => { if (confirm("Remove " + pc.name + "? Its key stops working and its PC app stops reporting.")) act(() => api("DELETE", "api/pcs?id=" + pc.id), "Removed"); } }, "Remove")));
+}
+$("add-form").onsubmit = async e => {
+  e.preventDefault(); const name = $("add-name").value.trim(); if (!name) return;
+  try {
+    const r = await api("POST", "api/pcs", { name });
+    $("add-cmd").textContent = "powershell -ExecutionPolicy Bypass -File .\\install.ps1 -Url " + location.origin + " -Token " + r.token;
+    $("add-done").hidden = false; $("add-name").value = ""; load();
+  } catch (err) { toast("Not added: " + err.message); }
+};
+
+// Load -----------------------------------------------------------------------------------------------------------
+function render() {
+  $("today").replaceChildren(...(doc.pcs.length ? doc.pcs.map(pcCard)
+    : [el("section", {}, el("h2", {}, "No PCs yet"), el("div", {}, "Add one on the PCs tab, then install the PC app on it."))]));
+  renderRules();
+  $("pc-list").replaceChildren(...doc.pcs.map(pcRow));
+  $("agent-files").replaceChildren(...(doc.agent.length ? ["Downloads: ", ...doc.agent.flatMap((f, i) => [i ? ", " : "", el("a", { href: "api/agent/" + f, download: f }, f)])]
+    : ["The PC app isn't built yet."]));
+  const on = doc.pcs.filter(p => p.session).length;
+  $("status").textContent = on ? on + " session" + (on > 1 ? "s" : "") + " running" : doc.pcs.filter(p => p.online).length + " of " + doc.pcs.length + " PCs on";
+  $("ver").textContent = "PC companion " + doc.version;
+  renderAsks();
+  if (tab === "activity") renderActivity();
+}
+async function load() {
+  const a = document.activeElement;
+  if (a && a.closest && a.closest("#today form")) return;   // don't wipe a message being typed
+  let next;
+  try { next = await api("GET", "api/state"); }
+  catch (e) { $("status").textContent = "Can't reach the server"; return; }
+  doc = next;
+  try { render(); } catch (e) { $("status").textContent = "Page error: " + e.message; console.error(e); }
+}
+showTab(tab);
+load();
+setInterval(() => { if (!document.hidden) load(); }, 5000);
+setInterval(() => { if (!document.hidden && tab === "activity") loadActivity(); }, 30000);
+</script>
+</body>
+</html>

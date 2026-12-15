@@ -1,0 +1,20 @@
+# An example: the server on its own. Put a proxy that signs parents in (forward auth, such as Authelia or
+# Authentik) in front of / and /api/, and leave /pc/ open to the PCs: they carry their own keys.
+services:
+  family-pc-time:
+    image: python:3.13-slim
+    restart: always
+    command: ["python3", "-u", "/app/server.py", "--port", "8766", "--data", "/data"]
+    volumes:
+      - ./:/app:ro
+      - ./data:/data              # state; put the release's PcAgent.exe, install.ps1 and version.json in data/agent
+    environment:
+      TZ: Etc/UTC                 # your time zone: the weekly summary and "today" follow it
+      PAGE_URL: https://pc.example.com
+      TRUST_PROXY_AUTH: "1"       # only with the proxy in front: the page has no login of its own
+      # DISCORD_WEBHOOK_FILE: /run/secrets/discord    # a file holding a Discord webhook URL, for alerts
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8766/healthz')"]
+      interval: 30s
+    ports:
+      - "127.0.0.1:8766:8766"

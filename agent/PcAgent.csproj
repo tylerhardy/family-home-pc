@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The PC companion's Windows app. Built from Linux by build.sh (EnableWindowsTargeting);
+       framework-dependent, so the PC needs the .NET 8 Desktop Runtime, which install.ps1 checks for. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <AssemblyName>PcAgent</AssemblyName>
+    <Version>0.6.0</Version>
+    <Product>Family PC Time</Product>
+    <AssemblyTitle>Family PC Time</AssemblyTitle>
+    <Description>Timed sessions for kids on a shared Windows PC, run from a self-hosted parent page.</Description>
+    <Copyright>MIT License</Copyright>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
+  </ItemGroup>
+</Project>

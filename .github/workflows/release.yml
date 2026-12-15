@@ -1,0 +1,37 @@
+name: Release
+# A vX.Y.Z tag builds the PC app from that commit and publishes it with install.ps1, version.json (what the
+# server reads to offer updates) and SHA256SUMS. The tag must match <Version> in agent/PcAgent.csproj.
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Check the tag matches the app's version
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content agent/PcAgent.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} but PcAgent.csproj says $v" }
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - name: Build
+        run: dotnet publish agent/PcAgent.csproj -c Release -o out -nologo
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item out/PcAgent.exe, agent/install.ps1 dist/
+          $sha = (Get-FileHash dist/PcAgent.exe -Algorithm SHA256).Hash.ToLower()
+          @{ version = $env:VERSION; sha256 = $sha } | ConvertTo-Json -Compress | Set-Content -NoNewline dist/version.json
+          Compress-Archive -Path server/server.py, server/index.html, server/icon.svg, server/icon-180.png, server/icon-512.png, server/manifest.webmanifest, server/docker-compose.example.yml -DestinationPath dist/server.zip
+          Get-ChildItem dist -File | Where-Object Name -ne SHA256SUMS | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content dist/SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --title "${{ github.ref_name }}" --generate-notes
