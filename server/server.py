@@ -14,7 +14,8 @@ session the PC is unmanaged (another adult, homework) and the server records not
 
 In a session, a report adds the time since the PC's last report (at most REPORT_GAP_MAX seconds) unless the screen
 is locked, the session is paused, or the app in front is on the free list; otherwise it counts when a browser is
-in front, or the keyboard, mouse or a controller was used in the last idle_minutes. The previous report decides,
+in front, or the keyboard, mouse or a controller was used in the last idle_seconds (15 s at the least: a PC reports
+every 15 s). The previous report decides,
 since it describes the stretch after it. When the counted time reaches the session's length, a grace of
 grace_minutes begins (the PC mutes, shows a countdown, covers the screen in the last minute); at its end the PC
 closes every app used in the session and locks. "End now" on the page does that at once.
@@ -49,7 +50,7 @@ Routes:
   GET  /                      the page
   GET  /api/state             settings, PCs with live status and session, today's time per kid, requests
   GET  /api/activity?days=7   events and sessions
-  PUT  /api/settings          {kids, session_weekday, session_weekend, grace_minutes, idle_minutes, browsers, free_apps,
+  PUT  /api/settings          {kids, session_weekday, session_weekend, grace_minutes, idle_seconds, browsers, free_apps,
                               weekly_summary}
   PUT  /api/pin               {pin}: sets the parent PIN (4 to 32 characters); {pin: null} removes it
   POST /api/pcs               {name} -> {id, token}: the token is shown this once
@@ -107,7 +108,7 @@ WEEKLY_HOUR = 19             # Sunday, local time, from when the weekly summary 
 KEEP_DAYS = 90
 KEEP_EVENTS = 3000
 DEFAULT_BROWSERS = ["msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "opera_gx.exe"]
-DEFAULTS = {"kids": [], "session_weekday": 30, "session_weekend": 60, "grace_minutes": 5, "idle_minutes": 2,
+DEFAULTS = {"kids": [], "session_weekday": 30, "session_weekend": 60, "grace_minutes": 5, "idle_seconds": 120,
             "browsers": DEFAULT_BROWSERS, "free_apps": [], "weekly_summary": True}
 NOT_APPS = {"explorer.exe", "pcagent.exe", "applicationframehost.exe", "lockapp.exe", "searchhost.exe",
             "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe"}
@@ -186,6 +187,8 @@ class Store:
                 v = s.pop(old)
                 s.setdefault(new, v if 1 <= v <= 600 else DEFAULTS[new])
         s.pop("enforce", None)
+        if "idle_minutes" in s:                     # 0.8.1 and before kept it in minutes
+            s.setdefault("idle_seconds", s.pop("idle_minutes") * 60)
         for k, v in DEFAULTS.items():               # a key added later gets its default on an older file
             s.setdefault(k, v)
         for pc in self.state["pcs"].values():
@@ -298,7 +301,7 @@ def counts(settings, rep):
     if exe in [b.lower() for b in settings["browsers"]]:
         return True
     idle = [x for x in (num(rep.get("idle_s")), num(rep.get("pad_idle_s"))) if x is not None]
-    return bool(idle) and min(idle) < settings["idle_minutes"] * 60
+    return bool(idle) and min(idle) < settings["idle_seconds"]
 
 
 def clean_report(body, t):
@@ -431,10 +434,21 @@ def kid_and_minutes(settings, b):
     return kid, m
 
 
+def idle_minutes(settings):
+    return max(1, round(settings["idle_seconds"] / 60))
+
+
 def new_settings(old, b):
     """The settings after a parent's change (the page's Rules tab or the PC's Parent window). Raises ValueError."""
     new = dict(old)
-    for k, lo, hi in (("session_weekday", 1, 600), ("session_weekend", 1, 600), ("idle_minutes", 1, 30),
+    if "idle_minutes" in b and "idle_seconds" not in b:
+        # A PC app before 0.8.2 knows minutes only. It sends back what it was shown (the seconds rounded), so an
+        # unchanged value must leave the seconds alone, or saving its Rules tab would turn 15 s into a minute.
+        if not intin(b["idle_minutes"], 1, 30):
+            raise ValueError("idle_minutes must be 1 to 30")
+        if b["idle_minutes"] != idle_minutes(old):
+            new["idle_seconds"] = b["idle_minutes"] * 60
+    for k, lo, hi in (("session_weekday", 1, 600), ("session_weekend", 1, 600), ("idle_seconds", 15, 1800),
                       ("grace_minutes", 1, 15)):
         if k in b:
             if not intin(b[k], lo, hi):
@@ -501,7 +515,7 @@ def parent_view(store, pid, t, latest):
         for k in today_by_kid(store, p, t):
             today[k["kid"] or ""] = today.get(k["kid"] or "", 0) + k["counted_s"]
     rep = store.live.get(pid) or {}
-    return {"settings": store.state["settings"], "week": {k: sum(v) for k, v in week["kids"].items()}, "today": today,
+    return {"settings": dict(store.state["settings"], idle_minutes=idle_minutes(store.state["settings"])), "week": {k: sum(v) for k, v in week["kids"].items()}, "today": today,
             "sessions": [{"kid": x["kid"], "pc": names.get(x["pc"]), "start": x["start"], "end": x["end"], "why": x["why"],
                           "counted_s": x["counted_s"]} for x in store.sessions[-10:]][::-1],
             "update": latest["version"] if latest and vtuple(rep.get("version")) and vtuple(rep["version"]) < vtuple(latest["version"]) else None}

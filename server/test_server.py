@@ -548,6 +548,30 @@ class TestParentWindow(Sessions):
         self.assertEqual(self.parent(action="command", command="update")[0], 409)               # nothing newer
 
 
+class TestIdleSeconds(Sessions):
+    def test_old_minutes_move_to_seconds(self):
+        st = os.path.join(self.tmp.name, "state.json")
+        with open(st, "w") as f:
+            json.dump({"settings": {"idle_minutes": 3}, "pcs": {}}, f)
+        s = S.Store(self.tmp.name).state["settings"]
+        self.assertEqual((s["idle_seconds"], "idle_minutes" in s), (180, False))
+
+    def test_fifteen_seconds_pauses_a_loading_screen(self):
+        self.call("PUT", "/api/settings", {"idle_seconds": 15})
+        self.assertEqual(self.call("PUT", "/api/settings", {"idle_seconds": 10})[0], 400)
+        self.start()
+        self.rep(0, idle_s=2)
+        self.rep(15, idle_s=17)                  # loading: no input since 2 s after the last report
+        r = self.rep(30, idle_s=32)
+        self.assertEqual(r["session"]["counted_s"], 15)
+
+    def test_an_older_app_saving_its_rules_keeps_the_seconds(self):
+        self.call("PUT", "/api/settings", {"idle_seconds": 15})
+        new = S.new_settings(self.store.state["settings"], {"idle_minutes": 1, "session_weekday": 40})
+        self.assertEqual((new["idle_seconds"], new["session_weekday"], "idle_minutes" in new), (15, 40, False))
+        self.assertEqual(S.new_settings(self.store.state["settings"], {"idle_minutes": 3})["idle_seconds"], 180)
+
+
 class TestWeekly(Sessions):
     def test_summary_per_kid_against_last_week(self):
         now = dt.datetime(2026, 12, 13, 19, 30).astimezone()                # a Sunday

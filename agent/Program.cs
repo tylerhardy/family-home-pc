@@ -181,7 +181,7 @@ sealed class Rules
     public int session_weekday { get; set; } = 30;
     public int session_weekend { get; set; } = 60;
     public int grace_minutes { get; set; } = 5;
-    public int idle_minutes { get; set; } = 2;
+    public int idle_seconds { get; set; } = 120;
     public List<string> browsers { get; set; } = new();
     public List<string> free_apps { get; set; } = new();
     public bool weekly_summary { get; set; } = true;
@@ -672,8 +672,8 @@ sealed class ParentWindow : Form
         var we = Num(st.session_weekend, 1, 600); body.Controls.Add(we);
         body.Controls.Add(Lbl("Time to save after time's up (minutes)"));
         var grace = Num(st.grace_minutes, 1, 15); body.Controls.Add(grace);
-        body.Controls.Add(Lbl("A game pauses after no input for (minutes)"));
-        var idleM = Num(st.idle_minutes, 1, 30); body.Controls.Add(idleM);
+        body.Controls.Add(Lbl("A game pauses after no input for (seconds, 15 or more)"));
+        var idleS = Num(st.idle_seconds, 15, 1800); idleS.Increment = 5; body.Controls.Add(idleS);
         body.Controls.Add(Lbl("Browsers: always count", true));
         var browsers = Txt(string.Join(", ", st.browsers)); body.Controls.Add(browsers);
         body.Controls.Add(Lbl("Free apps: never count", true));
@@ -687,7 +687,7 @@ sealed class ParentWindow : Form
             ["settings"] = new Dictionary<string, object?>
             {
                 ["kids"] = List(kids), ["session_weekday"] = (int)wd.Value, ["session_weekend"] = (int)we.Value,
-                ["grace_minutes"] = (int)grace.Value, ["idle_minutes"] = (int)idleM.Value, ["browsers"] = List(browsers),
+                ["grace_minutes"] = (int)grace.Value, ["idle_seconds"] = (int)idleS.Value, ["browsers"] = List(browsers),
                 ["free_apps"] = List(free), ["weekly_summary"] = weekly.Checked,
             },
         }, "Saved.")));
@@ -892,7 +892,7 @@ sealed class Cover : Form
 
 sealed class Agent : Form
 {
-    public const string Version = "0.8.1";
+    public const string Version = "0.8.2";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
