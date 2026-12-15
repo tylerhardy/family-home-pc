@@ -720,6 +720,13 @@ sealed class ParentWindow : Form
             {
                 if (Sure($"Update PC time to {v}? It restarts in a few seconds; a session keeps going.")) { await Do("command", new() { ["command"] = "update" }); Close(); }
             }));
+        else if (!offline)
+            body.Controls.Add(Btn("Check for updates", false, async () =>
+            {
+                await Do("check", new());                    // asks the server again: a newer app turns this into Update
+                if (!IsDisposed && pin != null)
+                    msg.Text = info?.update is { } nv ? $"PC time {nv} is ready: press Update." : $"PC time {Agent.Version} is the newest.";
+            }));
         body.Controls.Add(Btn("Lock the PC", false, () => { Close(); Native.LockWorkStation(); return Task.CompletedTask; }));
         if (!offline)
         {
@@ -885,7 +892,7 @@ sealed class Cover : Form
 
 sealed class Agent : Form
 {
-    public const string Version = "0.8.0";
+    public const string Version = "0.8.1";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
