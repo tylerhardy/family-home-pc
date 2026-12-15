@@ -65,7 +65,8 @@ Routes:
   GET  /icon.svg, /icon-180.png, /icon-512.png, /manifest.webmanifest   the page's icons
   PUT  /pc/report             the PC's report -> its session, request and any commands
   GET  /pc/wait               long poll: answers when a command is queued, or after WAIT seconds
-  POST /pc/request            {kind: start|more|pause|resume|done}
+  POST /pc/request            {kind: start|more|pause|resume|done} (start: apps before 0.7.0 ask a parent)
+  POST /pc/start              {kid}: the kid starts a session of today's default length on the PC, no parent needed
   GET  /pc/agent              the newest PcAgent.exe, for the PC's own update
   PUT  /pc/screenshot         a JPEG, answering the screenshot command
   POST /pc/parent             {pin, action: check|start|add|pause|resume|end|quit, kid?, minutes?, add?}
@@ -84,7 +85,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PAGE_VERSION = "0.6.0"
+PAGE_VERSION = "0.7.0"
 MIN_AGENT = (0, 2, 0)        # the oldest PC app that runs commands
 MIN_UPDATER = (0, 4, 0)      # the oldest PC app that can update itself
 MIN_SCREEN = (0, 6, 0)       # the oldest PC app that takes screenshots
@@ -561,7 +562,7 @@ def kids_week(store, t):
     days = [today - dt.timedelta(days=i) for i in range(6, -1, -1)]
     rows = list(store.sessions) + [{"kid": pc["session"]["kid"], "start": pc["session"]["start"], "counted_s": pc["session"]["counted_s"]}
                                    for pc in store.state["pcs"].values() if pc["session"]]
-    out = {}
+    out = {k: [0] * 7 for k in store.state["settings"]["kids"]}
     for x in rows:
         d = day_of(x["start"])
         if d in days:
@@ -809,6 +810,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, {"ok": True})
                 if path == "/pc/report" and self.command == "PUT":
                     return self.send(200, apply_report(self.store, pid, self.body(), notifier=self.notifier))
+                if path == "/pc/start" and self.command == "POST":
+                    b = self.body()
+                    t = time.time()
+                    with WAKE:
+                        pc = st["pcs"][pid]
+                        if pc["session"]:
+                            return self.send(409, {"error": "a session is running", **reply(self.store, pid, t, [])})
+                        kids = st["settings"]["kids"]
+                        if kids and b.get("kid") not in kids:
+                            raise ValueError("pick one of the kids")
+                        change_session(self.store, pid, {"start": True, "kid": b.get("kid")}, "on the PC", t)
+                        s = pc["session"]
+                        self.notifier.later(f"▶️ **{s['kid'] or 'Someone'}** started a {mins(s['allowed_s'])} session on "
+                                            f"{pc['name']}. {self.page_url}")
+                        return self.send(200, reply(self.store, pid, t, self.store.drain(pid, t)))
                 if path == "/pc/request" and self.command == "POST":
                     kind = self.body().get("kind")
                     if kind not in ("start", "more", "pause", "resume", "done"):

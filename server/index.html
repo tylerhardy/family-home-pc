@@ -271,7 +271,8 @@ function picker(key, onGo, goText) {
   go.onclick = () => { delete picks[key]; onGo(p.kid, p.len); };
   paint();
   return el("div", { style: "display:flex;flex-direction:column;gap:10px" },
-    kids.length ? kidRow : el("div", { class: "sub" }, "Add the kids' names on the Rules tab to track time per kid."), lenRow, go);
+    kids.length ? kidRow : el("div", { class: "sub" }, "Add the kids' names on the Rules tab to track time per kid."), lenRow, go,
+    el("div", { class: "sub" }, "Kids can also start their own session on the PC, at today's default length."));
 }
 
 // Today ----------------------------------------------------------------------------------------------------------
@@ -448,7 +449,8 @@ const evText = e => {
     case "hello": return "PC app started" + (e.version ? " (" + e.version + ")" : "");
     case "front": return label(e.name, e.exe);
     case "bye": return ({ shutdown: "Shut down", logoff: "Signed out", sleep: "Went to sleep" }[e.why] || "Said goodbye");
-    case "start": return by + "started " + (e.kid ? e.kid + "'s " : "a ") + e.minutes + " min session";
+    case "start": if (e.by === "on the PC") return "▶ " + (e.kid || "Someone") + " started a " + e.minutes + " min session on the PC";
+      return by + "started " + (e.kid ? e.kid + "'s " : "a ") + e.minutes + " min session";
     case "end": return "Session ended" + (e.kid ? " for " + e.kid : "") + ": " + (whyText[e.why] || e.why) + " · " + mins(e.counted || 0);
     case "timeup": return "⏰ " + who + "time's up: grace started";
     case "played_on": return "🎮 " + who + "kept playing after time was up";
@@ -545,8 +547,23 @@ $("add-form").onsubmit = async e => {
 };
 
 // Load -----------------------------------------------------------------------------------------------------------
+function kidsCard() {
+  const kids = doc.settings.kids;
+  if (!kids.length) return null;
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  return el("section", { "aria-label": "Kids" }, el("h2", {}, "Kids"), ...kids.map(k => {
+    const on = doc.pcs.find(p => p.session && p.session.kid === k), s = on && on.session;
+    const today = sum(doc.pcs.flatMap(p => p.today).filter(x => x.kid === k).map(x => x.counted_s));
+    const week = sum(doc.week.kids[k] || []);
+    const now = !s ? "not playing" : s.state === "grace" ? "time's up on " + on.name : s.state === "paused" ? "paused on " + on.name
+      : "on " + on.name + " · " + mins(s.left_s) + " left";
+    return el("div", { class: "row" },
+      el("span", {}, el("b", {}, (s ? "▶ " : "") + k), el("br"), el("span", { class: "sub" }, now)),
+      el("span", { class: "sub", style: "text-align:right" }, "today " + mins(today), el("br"), "week " + mins(week)));
+  }));
+}
 function render() {
-  $("today").replaceChildren(...(doc.pcs.length ? doc.pcs.map(pcCard)
+  $("today").replaceChildren(...(doc.pcs.length ? [kidsCard(), ...doc.pcs.map(pcCard)].filter(Boolean)
     : [el("section", {}, el("h2", {}, "No PCs yet"), el("div", {}, "Add one on the PCs tab, then install the PC app on it."))]));
   renderRules();
   $("pc-list").replaceChildren(...doc.pcs.map(pcRow));

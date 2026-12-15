@@ -502,6 +502,31 @@ class TestScreenshot(Sessions):
         self.assertEqual(S.pc_view(self.store, self.pid, self.t + 45)["now"]["since"], round(self.t + 30))
 
 
+class TestStartOnPc(Sessions):
+    def test_a_kid_starts_on_the_pc_with_the_default_length(self):
+        sent = []
+
+        class N:
+            def later(self, text):
+                sent.append(text)
+        S.Handler.notifier = N()
+        self.addCleanup(setattr, S.Handler, "notifier", S.NoNotifier())
+        self.call("PUT", "/api/settings", {"kids": ["Sam", "Ana"]})
+        go = lambda **b: self.call("POST", "/pc/start", b, parent=False, origin=None, token=self.tok)
+        self.assertEqual(go(kid="Nobody")[0], 400)
+        code, r = go(kid="Ana")
+        self.assertEqual((code, r["session"]["kid"]), (200, "Ana"))
+        self.assertIn(r["session"]["allowed_s"], (1800, 3600))
+        self.assertIn("Session started", r["commands"][0]["value"])
+        self.assertEqual(go(kid="Sam")[0], 409)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(self.store.events[-1]["by"], "on the PC")
+
+    def test_every_listed_kid_shows_in_the_week(self):
+        self.call("PUT", "/api/settings", {"kids": ["Sam", "Ana"]})
+        self.assertEqual(sorted(S.kids_week(self.store, time.time())["kids"]), ["Ana", "Sam"])
+
+
 class TestWeekly(Sessions):
     def test_summary_per_kid_against_last_week(self):
         now = dt.datetime(2026, 12, 13, 19, 30).astimezone()                # a Sunday

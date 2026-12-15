@@ -28,7 +28,7 @@ It's two parts you run yourself, with no cloud service:
 
 **On the PC**
 - A tray icon with the minutes left, warnings at 5 and 1 minutes, a window with the time as a ring, and buttons
-  to ask a parent for a start, more time or a pause; a **PC time** shortcut on the desktop.
+  for a kid to start their own session (today's default length) or ask a parent for more time or a pause; a **PC time** shortcut on the desktop.
 - **Parent** in that window: with the parent PIN set on the page, start a session, change the time, pause, end it,
   or close the app until the next sign-in, right on the PC.
 

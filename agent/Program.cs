@@ -4,8 +4,8 @@
 // (GET /pc/wait) brings commands at once between reports.
 //
 // Nothing is timed or controlled outside a session, which a parent starts from the page. The kids see a round tray
-// icon: the minutes left, II paused, ! time's up, a dash with no session. Its menu asks to start, for more time or a
-// pause, resumes, or ends the session. It warns at 5 and 1 minutes left; at time up a grace follows (the sound off, a
+// icon: the minutes left, II paused, ! time's up, a dash with no session. A kid starts their own session from its window
+// (today's default length, one button per kid); the menu asks for more time or a pause, resumes, or ends the session. It warns at 5 and 1 minutes left; at time up a grace follows (the sound off, a
 // countdown pill that can be dragged but not closed, the screen covered in its last minute), and then the apps used in the session close and the PC locks.
 //
 // It runs in the signed-in user's session (a scheduled task at sign-in, from install.ps1) because only a program in
@@ -361,9 +361,9 @@ sealed class StatusPanel : Form
     /// Shows it in the corner of the screen the mouse is on (the desktop shortcut comes here too).
     public void Open()
     {
+        Refill();
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(wa.Right - Width - (int)(12 * k), wa.Bottom - Height - (int)(12 * k));
-        Refill();
         Show();
         Activate();
     }
@@ -380,8 +380,14 @@ sealed class StatusPanel : Form
         if (s == null)
         {
             ring = ("–", "no session", 0, Theme.Grey);
-            line.Text = asked == "start" ? "Asked. A parent will answer from their phone." : "Nothing is being timed. Ask when it's your turn.";
-            list.Add((asked == "start" ? "Asked to start" : "Ask to start my time", true, () => _ = agent.Ask("start")));
+            var len = Agent.Mins((r?.default_minutes ?? 30) * 60);
+            var kids = r?.kids ?? new List<string>();
+            line.Text = !online ? "Can't reach the server, so a session can't start." : kids.Count > 0 ? $"Who's playing? Your session is {len}." : $"Start when it's your turn: {len}.";
+            if (online)
+            {
+                if (kids.Count == 0) list.Add(($"Start my time · {len}", true, () => _ = agent.StartNow(null)));
+                foreach (var kid in kids) list.Add(($"Start: {kid} · {len}", true, () => _ = agent.StartNow(kid)));
+            }
         }
         else if (s.state == "grace")
         {
@@ -405,6 +411,11 @@ sealed class StatusPanel : Form
         {
             btnKey = key;
             buttons.Controls.Clear();
+            // The window grows with its buttons (one per kid at the start), keeping its bottom edge where it was.
+            int bh = (int)(50 * k) * Math.Max(1, list.Count), bottom = Bottom;
+            buttons.Height = bh;
+            ClientSize = new Size(ClientSize.Width, buttons.Top + bh + (int)(8 * k));
+            if (Visible) Top = bottom - Height;
             foreach (var (text, primary, act) in list)
             {
                 var b = Theme.Btn(text, primary, k, (_, _) => { act(); BeginInvoke(Refill); });
@@ -709,7 +720,7 @@ sealed class Cover : Form
 
 sealed class Agent : Form
 {
-    public const string Version = "0.6.1";
+    public const string Version = "0.7.0";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
@@ -718,7 +729,7 @@ sealed class Agent : Form
     readonly System.Windows.Forms.Timer reportTimer = new() { Interval = 15000 };
     readonly System.Windows.Forms.Timer second = new() { Interval = 1000 };
     readonly NotifyIcon tray = new();
-    readonly ToolStripMenuItem itLeft = new() { Enabled = false }, itStart = new("Ask to start a session"),
+    readonly ToolStripMenuItem itLeft = new() { Enabled = false }, itStart = new("Start my time…"),
         itMore = new("Ask for more time"), itPause = new("Ask to pause"), itResume = new("Resume"), itDone = new("I'm done: close my games and lock");
     readonly HashSet<long> done = new();
     readonly StatusPanel panel;
@@ -748,7 +759,7 @@ sealed class Agent : Form
         itLeft.Font = new Font(itLeft.Font, FontStyle.Bold);
         itLeft.Enabled = true;
         itLeft.Click += (_, _) => panel.Toggle();
-        itStart.Click += async (_, _) => await Ask("start");
+        itStart.Click += (_, _) => panel.Open();
         itMore.Click += async (_, _) => await Ask("more");
         itPause.Click += async (_, _) => await Ask("pause");
         itResume.Click += async (_, _) => await Ask("resume");
@@ -842,8 +853,8 @@ sealed class Agent : Form
         itLeft.Text = "Open PC time · " + (s == null ? "no session" : s.state == "grace" ? "time's up" : s.state == "paused" ? "paused" : Mins(s.left_s) + " left");
         var asked = last?.request?.kind;
         itStart.Visible = s == null;
-        itStart.Enabled = last != null && asked != "start";
-        itStart.Text = asked == "start" ? "Asked to start" : "Ask to start a session";
+        itStart.Enabled = last != null;
+        itStart.Text = "Start my time…";
         itMore.Visible = s != null;
         itMore.Enabled = asked != "more";
         itMore.Text = asked == "more" ? "Asked for more time" : "Ask for more time";
@@ -1051,6 +1062,18 @@ sealed class Agent : Form
     /// Opens the status window from any thread (the shortcut's signal arrives on its own): the hidden main form may
     /// never get a window handle, so this posts to the UI thread's context instead of BeginInvoke.
     public void ShowPanel() => ui.Post(_ => panel.Open(), null);
+
+    /// A kid starts their own session from the window: today's default length, no parent needed (from 0.7.0).
+    public async Task StartNow(string? kid)
+    {
+        try
+        {
+            using var r = await http.PostAsJsonAsync(Url("/pc/start"), new { kid });
+            if (r.IsSuccessStatusCode && await r.Content.ReadFromJsonAsync<Reply>() is { } rep) { Apply(rep); UpdateTray(); }
+            else await Report(null);
+        }
+        catch { Note.Show("Couldn't reach the server. Try again in a minute.", 8); }
+    }
 
     public async Task Ask(string kind)
     {
