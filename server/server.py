@@ -69,7 +69,9 @@ Routes:
   POST /pc/start              {kid}: the kid starts a session of today's default length on the PC, no parent needed
   GET  /pc/agent              the newest PcAgent.exe, for the PC's own update
   PUT  /pc/screenshot         a JPEG, answering the screenshot command
-  POST /pc/parent             {pin, action: check|start|add|pause|resume|end|quit, kid?, minutes?, add?}
+  POST /pc/parent             {pin, action: check|start|add|pause|resume|end|quit|settings|command, kid?, minutes?,
+                              add?, settings?, command?, value?} -> the PC's reply plus "parent": settings, the week
+                              per kid, today per kid, recent sessions and the newest app, for its Parent window
 """
 import argparse
 import datetime as dt
@@ -112,7 +114,8 @@ NOT_APPS = {"explorer.exe", "pcagent.exe", "applicationframehost.exe", "lockapp.
 ACTIONS = {"message", "close", "lock", "signout", "restart", "shutdown", "update", "screenshot"}
 STATIC = {"/icon.svg": "image/svg+xml", "/icon-180.png": "image/png", "/icon-512.png": "image/png",
           "/manifest.webmanifest": "application/manifest+json"}
-PARENT_ACTIONS = {"check", "start", "add", "pause", "resume", "end", "quit"}
+PARENT_ACTIONS = {"check", "start", "add", "pause", "resume", "end", "quit", "settings", "command"}
+PARENT_COMMANDS = {"close", "signout", "restart", "shutdown", "update"}   # what the Parent window on the PC may send
 PIN = re.compile(r"^[^\x00-\x1f]{4,32}$")
 NAME = re.compile(r"^[^\x00-\x1f]{1,40}$")
 KID = re.compile(r"^[^\x00-\x1f]{1,20}$")
@@ -426,6 +429,82 @@ def kid_and_minutes(settings, b):
     if not intin(m, 1, 600):
         raise ValueError("minutes is 1 to 600")
     return kid, m
+
+
+def new_settings(old, b):
+    """The settings after a parent's change (the page's Rules tab or the PC's Parent window). Raises ValueError."""
+    new = dict(old)
+    for k, lo, hi in (("session_weekday", 1, 600), ("session_weekend", 1, 600), ("idle_minutes", 1, 30),
+                      ("grace_minutes", 1, 15)):
+        if k in b:
+            if not intin(b[k], lo, hi):
+                raise ValueError(f"{k} must be {lo} to {hi}")
+            new[k] = b[k]
+    if "weekly_summary" in b:
+        if not isinstance(b["weekly_summary"], bool):
+            raise ValueError("weekly_summary is true or false")
+        new["weekly_summary"] = b["weekly_summary"]
+    for k in ("browsers", "free_apps"):
+        if k in b:
+            if not isinstance(b[k], list) or not all(isinstance(x, str) and EXE.match(x) for x in b[k]):
+                raise ValueError(f"{k} must be a list of program names")
+            new[k] = sorted({x.lower() for x in b[k]})[:30]
+    if "kids" in b:
+        if not isinstance(b["kids"], list) or len(b["kids"]) > 8 or \
+                not all(isinstance(x, str) and KID.match(x.strip()) for x in b["kids"]):
+            raise ValueError("kids is up to 8 names of 1 to 20 characters")
+        new["kids"] = list(dict.fromkeys(x.strip() for x in b["kids"]))
+    return new
+
+
+def run_command(store, pid, action, value, by, agent_dir):
+    """Checks and queues a parent's command for a PC. Returns (HTTP status, body). Call with LOCK held."""
+    pc = store.state["pcs"][pid]
+    if action not in ACTIONS:
+        raise ValueError("unknown action")
+    if action == "message" and not (isinstance(value, str) and 0 < len(value.strip()) <= 200):
+        raise ValueError("a message of 1 to 200 characters is required")
+    if action == "close" and not intin(value, 1, 2 ** 31):
+        raise ValueError("close needs a process id")
+    if action not in ("message", "close"):
+        value = None
+    rep = store.live.get(pid) or {}
+    if not version_ok(rep.get("version")):
+        return 409, {"error": "the PC app on this PC is too old for commands: update it"}
+    if action == "screenshot":
+        if not pc["session"]:
+            return 409, {"error": "screenshots are only taken in a session"}
+        if not version_ok(rep.get("version"), MIN_SCREEN):
+            return 409, {"error": "this PC's app can't take screenshots: update it"}
+        store.shot_asked[pid] = time.time()
+    if action == "update":
+        latest = latest_agent(agent_dir)
+        if not version_ok(rep.get("version"), MIN_UPDATER):
+            return 409, {"error": "this PC app can't update itself: run install.ps1 on the PC once"}
+        if not latest or vtuple(latest["version"]) <= vtuple(rep["version"]):
+            return 409, {"error": "this PC already has the newest app"}
+        value = latest
+    store.queue(pid, action, value.strip() if isinstance(value, str) else value)
+    exe = next((a["exe"] for a in rep.get("apps", []) if a["pid"] == value), None) if action == "close" else None
+    store.event(pid, "command", by=by, action=action, exe=exe, text=value if action == "message" else None,
+                version=value["version"] if action == "update" else None)
+    store.save()
+    return 200, {"ok": True}
+
+
+def parent_view(store, pid, t, latest):
+    """What the PC's Parent window shows besides the session: the rules, the kids' time and the recent sessions."""
+    week = kids_week(store, t)
+    names = {p: pc["name"] for p, pc in store.state["pcs"].items()}
+    today = {}
+    for p in store.state["pcs"]:
+        for k in today_by_kid(store, p, t):
+            today[k["kid"] or ""] = today.get(k["kid"] or "", 0) + k["counted_s"]
+    rep = store.live.get(pid) or {}
+    return {"settings": store.state["settings"], "week": {k: sum(v) for k, v in week["kids"].items()}, "today": today,
+            "sessions": [{"kid": x["kid"], "pc": names.get(x["pc"]), "start": x["start"], "end": x["end"], "why": x["why"],
+                          "counted_s": x["counted_s"]} for x in store.sessions[-10:]][::-1],
+            "update": latest["version"] if latest and vtuple(rep.get("version")) and vtuple(rep["version"]) < vtuple(latest["version"]) else None}
 
 
 def session_view(store, s, t):
@@ -859,28 +938,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(401 if not self.headers.get("Remote-User") else 403, {"error": "not allowed"})
             by = self.headers.get("Remote-User")
             if path == "/api/settings" and self.command == "PUT":
-                b = self.body()
-                new = dict(st["settings"])
-                for k, lo, hi in (("session_weekday", 1, 600), ("session_weekend", 1, 600), ("idle_minutes", 1, 30),
-                                  ("grace_minutes", 1, 15)):
-                    if k in b:
-                        if not intin(b[k], lo, hi):
-                            raise ValueError(f"{k} must be {lo} to {hi}")
-                        new[k] = b[k]
-                if "weekly_summary" in b:
-                    if not isinstance(b["weekly_summary"], bool):
-                        raise ValueError("weekly_summary is true or false")
-                    new["weekly_summary"] = b["weekly_summary"]
-                for k in ("browsers", "free_apps"):
-                    if k in b:
-                        if not isinstance(b[k], list) or not all(isinstance(x, str) and EXE.match(x) for x in b[k]):
-                            raise ValueError(f"{k} must be a list of program names")
-                        new[k] = sorted({x.lower() for x in b[k]})[:30]
-                if "kids" in b:
-                    if not isinstance(b["kids"], list) or len(b["kids"]) > 8 or \
-                            not all(isinstance(x, str) and KID.match(x.strip()) for x in b["kids"]):
-                        raise ValueError("kids is up to 8 names of 1 to 20 characters")
-                    new["kids"] = list(dict.fromkeys(x.strip() for x in b["kids"]))
+                new = new_settings(st["settings"], self.body())
                 with WAKE:
                     st["settings"] = new
                     self.store.save()
@@ -969,39 +1027,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, out)
             if path == "/api/command" and self.command == "PUT":
                 b = self.body()
-                action, value = b.get("action"), b.get("value")
-                if action not in ACTIONS:
-                    raise ValueError("unknown action")
-                if action == "message" and not (isinstance(value, str) and 0 < len(value.strip()) <= 200):
-                    raise ValueError("a message of 1 to 200 characters is required")
-                if action == "close" and not intin(value, 1, 2 ** 31):
-                    raise ValueError("close needs a process id")
-                if action not in ("message", "close"):
-                    value = None
-                rep = self.store.live.get(pid) or {}
-                if not version_ok(rep.get("version")):
-                    return self.send(409, {"error": "the PC app on this PC is too old for commands: update it"})
-                if action == "screenshot":
-                    if not pc["session"]:
-                        return self.send(409, {"error": "screenshots are only taken in a session"})
-                    if not version_ok(rep.get("version"), MIN_SCREEN):
-                        return self.send(409, {"error": "this PC's app can't take screenshots: update it"})
-                    self.store.shot_asked[pid] = time.time()
-                if action == "update":
-                    latest = latest_agent(self.agent_dir)
-                    if not version_ok(rep.get("version"), MIN_UPDATER):
-                        return self.send(409, {"error": "this PC app can't update itself: run install.ps1 on the PC once"})
-                    if not latest or vtuple(latest["version"]) <= vtuple(rep["version"]):
-                        return self.send(409, {"error": "this PC already has the newest app"})
-                    value = latest
                 with WAKE:
-                    self.store.queue(pid, action, value.strip() if isinstance(value, str) else value)
-                    exe = next((a["exe"] for a in rep.get("apps", []) if a["pid"] == value), None) if action == "close" else None
-                    self.store.event(pid, "command", by=by, action=action, exe=exe,
-                                     text=value if action == "message" else None,
-                                     version=value["version"] if action == "update" else None)
-                    self.store.save()
-                return self.send(200, {"ok": True})
+                    code, out = run_command(self.store, pid, b.get("action"), b.get("value"), by, self.agent_dir)
+                return self.send(code, out)
             return self.send(404, {"error": "not found"})
         except (ValueError, json.JSONDecodeError) as e:
             return self.send(400, {"error": str(e)})
@@ -1030,7 +1058,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(403, {"error": "wrong PIN", "tries_left": PIN_TRIES - f["n"]})
             f["n"] = 0
             by = "PIN on " + pc["name"]
-            if action == "quit":
+            if action == "settings":
+                with_new = new_settings(self.store.state["settings"], b.get("settings") or {})
+                self.store.state["settings"] = with_new
+                self.store.event(pid, "settings", t, by=by)
+                self.store.save()
+            elif action == "command":
+                if b.get("command") not in PARENT_COMMANDS:
+                    raise ValueError("unknown command")
+                code, out = run_command(self.store, pid, b["command"], b.get("value"), by, self.agent_dir)
+                if code != 200:
+                    return self.send(code, out)
+            elif action == "quit":
                 end_session(self.store, pid, "parent", t, close=False)
                 self.store.event(pid, "quit", t, by=by)
                 self.store.save()
@@ -1042,7 +1081,9 @@ class Handler(BaseHTTPRequestHandler):
                     del change["minutes"]
                 if not change_session(self.store, pid, change, by, t):
                     return self.send(409, {"error": "no session", **reply(self.store, pid, t, [])})
-            return self.send(200, reply(self.store, pid, t, self.store.drain(pid, t)))
+            out = reply(self.store, pid, t, self.store.drain(pid, t))
+            out["parent"] = parent_view(self.store, pid, t, latest_agent(self.agent_dir))
+            return self.send(200, out)
 
     do_PUT = do_POST = do_DELETE = changing
 

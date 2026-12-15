@@ -527,6 +527,27 @@ class TestStartOnPc(Sessions):
         self.assertEqual(sorted(S.kids_week(self.store, time.time())["kids"]), ["Ana", "Sam"])
 
 
+class TestParentWindow(Sessions):
+    def parent(self, **b):
+        return self.call("POST", "/pc/parent", dict(b, pin="482913"), parent=False, origin=None, token=self.tok)
+
+    def test_rules_commands_and_what_it_shows(self):
+        self.call("PUT", "/api/pin", {"pin": "482913"})
+        self.call("PUT", "/api/settings", {"kids": ["Sam"]})
+        self.rep(0, version="0.8.0", apps=[{"exe": "game.exe", "pid": 42, "title": "Game"}])
+        code, r = self.parent(action="check")
+        self.assertEqual((code, r["parent"]["settings"]["kids"], r["parent"]["week"]), (200, ["Sam"], {"Sam": 0}))
+        code, r = self.parent(action="settings", settings={"kids": ["Sam", "Ana"], "session_weekday": 45})
+        self.assertEqual((code, r["parent"]["settings"]["kids"], r["parent"]["settings"]["session_weekday"]), (200, ["Sam", "Ana"], 45))
+        self.assertEqual(self.store.state["settings"]["session_weekday"], 45)
+        self.assertEqual(self.parent(action="settings", settings={"grace_minutes": 99})[0], 400)
+        code, r = self.parent(action="command", command="close", value=42)
+        self.assertEqual((code, [c["action"] for c in r["commands"]]), (200, ["close"]))
+        self.assertEqual(self.store.events[-1]["exe"], "game.exe")
+        self.assertEqual(self.parent(action="command", command="message", value="hi")[0], 400)   # not from the PC
+        self.assertEqual(self.parent(action="command", command="update")[0], 409)               # nothing newer
+
+
 class TestWeekly(Sessions):
     def test_summary_per_kid_against_last_week(self):
         now = dt.datetime(2026, 12, 13, 19, 30).astimezone()                # a Sunday

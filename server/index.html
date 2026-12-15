@@ -461,6 +461,7 @@ const evText = e => {
     case "pause": return by + "paused";
     case "resume": return (e.by === "the PC" ? "Resumed from the PC" : by + "resumed");
     case "command": return by + (e.action === "message" ? "message “" + e.text + "”" : e.action === "close" ? "closed " + (e.exe || "an app") : e.action === "update" ? "updated the app to " + e.version : e.action === "screenshot" ? "looked at the screen" : e.action);
+    case "settings": return by + "changed the rules";
     case "quit": return by + "closed the PC app until the next sign-in";
     case "pin_locked": return "🔒 Too many wrong parent PINs: locked for 10 min";
     default: return e.k;
