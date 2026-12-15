@@ -111,7 +111,7 @@ DEFAULT_BROWSERS = ["msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "ope
 DEFAULTS = {"kids": [], "session_weekday": 30, "session_weekend": 60, "grace_minutes": 5, "idle_seconds": 120,
             "browsers": DEFAULT_BROWSERS, "free_apps": [], "weekly_summary": True}
 NOT_APPS = {"explorer.exe", "pcagent.exe", "applicationframehost.exe", "lockapp.exe", "searchhost.exe",
-            "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe"}
+            "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe", "shellhost.exe"}
 ACTIONS = {"message", "close", "lock", "signout", "restart", "shutdown", "update", "screenshot"}
 STATIC = {"/icon.svg": "image/svg+xml", "/icon-180.png": "image/png", "/icon-512.png": "image/png",
           "/manifest.webmanifest": "application/manifest+json"}

@@ -54,6 +54,32 @@ static class Native
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct PROCESSENTRY32
+    {
+        public uint dwSize, cntUsage, th32ProcessID; public IntPtr th32DefaultHeapID; public uint th32ModuleID, cntThreads, th32ParentProcessID;
+        public int pcPriClassBase; public uint dwFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool Process32FirstW(IntPtr snap, ref PROCESSENTRY32 e);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool Process32NextW(IntPtr snap, ref PROCESSENTRY32 e);
+
+    /// Every process's parent, from one snapshot. A parent id can be reused after the parent exits, so a caller
+    /// checks start times before trusting it.
+    public static Dictionary<int, int> Parents()
+    {
+        var map = new Dictionary<int, int>();
+        var snap = CreateToolhelp32Snapshot(0x2 /* TH32CS_SNAPPROCESS */, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return map;
+        try
+        {
+            var e = new PROCESSENTRY32 { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32>() };
+            for (var ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e)) map[(int)e.th32ProcessID] = (int)e.th32ParentProcessID;
+        }
+        finally { CloseHandle(snap); }
+        return map;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct XINPUT_GAMEPAD { public ushort wButtons; public byte bLeftTrigger, bRightTrigger; public short sThumbLX, sThumbLY, sThumbRX, sThumbRY; }
     [StructLayout(LayoutKind.Sequential)]
@@ -86,7 +112,7 @@ static class Procs
     public static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
     {
         "explorer.exe", "PcAgent.exe", "ApplicationFrameHost.exe", "TextInputHost.exe", "ShellExperienceHost.exe",
-        "StartMenuExperienceHost.exe", "SearchHost.exe", "SearchApp.exe", "LockApp.exe", "SystemSettings.exe",
+        "StartMenuExperienceHost.exe", "ShellHost.exe", "SearchHost.exe", "SearchApp.exe", "LockApp.exe", "SystemSettings.exe",
         "dwm.exe", "csrss.exe", "winlogon.exe", "svchost.exe", "sihost.exe", "ctfmon.exe", "RuntimeBroker.exe",
     };
 
@@ -167,6 +193,7 @@ sealed class Sess
 {
     public string id { get; set; } = "";
     public string? kid { get; set; }
+    public double start { get; set; }
     public string state { get; set; } = "running";        // running, paused or grace
     public double allowed_s { get; set; }
     public double counted_s { get; set; }
@@ -892,7 +919,7 @@ sealed class Cover : Form
 
 sealed class Agent : Form
 {
-    public const string Version = "0.8.3";
+    public const string Version = "0.8.4";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
@@ -911,6 +938,7 @@ sealed class Agent : Form
     DateTime lastOk = DateTime.MinValue, graceEnds;
     List<GraceBar>? bars;
     List<Cover>? covers;
+    double sessionStart;
     bool sending, asleep, greeted, warned5, warned1, muted, wasMuted;
     string warnedFor = "", endedFor = "", iconKey = "";
 
@@ -1279,6 +1307,7 @@ sealed class Agent : Form
             if (done.Add(c.id)) { try { Run(c); } catch { } }
         if (done.Count > 200) done.Clear();
         var s = r.session;
+        if (s != null) sessionStart = s.start;
         if (s?.state == "grace" && s.grace_left_s is { } g) graceEnds = DateTime.UtcNow.AddSeconds(g);
         if (s == null || s.state != "grace") HideGrace();
         if (!greeted)
@@ -1370,17 +1399,37 @@ sealed class Agent : Form
     }
 
     /// The end of a session: the apps used in it close, the PC locks, and the sound comes back for whoever's next.
+    /// What closes: every program that was in front during the session; every program with a window that started
+    /// during it (a game whose window Windows never reported as in front); and everything those started (Minecraft is
+    /// javaw.exe, started by its launcher: closing the launcher alone leaves the game running). Never Windows' own
+    /// parts or this app.
     void EndSession(List<string> apps)
     {
         HideGrace();
         var set = new HashSet<string>(apps, StringComparer.OrdinalIgnoreCase);
-        var procs = new List<Process>();
-        foreach (var p in Process.GetProcesses())
+        var me = Process.GetCurrentProcess().SessionId;
+        var since = sessionStart > 0 ? DateTimeOffset.FromUnixTimeSeconds((long)sessionStart).LocalDateTime.AddSeconds(-5) : DateTime.MaxValue;
+        var all = Process.GetProcesses().Where(p => p.SessionId == me && p.Id != Environment.ProcessId).ToDictionary(p => p.Id);
+        static DateTime? Started(Process p) { try { return p.StartTime; } catch { return null; } }
+        bool Closable(Process p) => Procs.Of((uint)p.Id, fresh: true) is { } i && !Procs.Hidden.Contains(i.exe);
+        var pick = new HashSet<int>();
+        foreach (var p in all.Values)
+            if (Procs.Of((uint)p.Id, fresh: true) is { } i && set.Contains(i.exe) && !Procs.Hidden.Contains(i.exe)) pick.Add(p.Id);
+        foreach (var a in Apps())
+            if (all.TryGetValue(a.pid, out var p) && Started(p) is { } st && st >= since && Closable(p)) pick.Add(a.pid);
+        // Their children, grandchildren and so on, when the child started after its parent (not a reused id).
+        var parents = Native.Parents();
+        var queue = new Queue<int>(pick);
+        while (queue.Count > 0)
         {
-            if (p.Id == Environment.ProcessId || p.SessionId != Process.GetCurrentProcess().SessionId) continue;
-            if (Procs.Of((uint)p.Id, fresh: true) is { } i && set.Contains(i.exe) && !Procs.Hidden.Contains(i.exe)) procs.Add(p);
+            var parent = queue.Dequeue();
+            var pst = all.TryGetValue(parent, out var pp) ? Started(pp) : null;
+            foreach (var (child, par) in parents)
+                if (par == parent && !pick.Contains(child) && all.TryGetValue(child, out var c) && Closable(c)
+                    && pst is { } ps && Started(c) is { } cs && cs >= ps)
+                { pick.Add(child); queue.Enqueue(child); }
         }
-        Close(procs);
+        Close(pick.Select(id => all[id]).ToList());
         Native.LockWorkStation();
         Sound(false);
     }
