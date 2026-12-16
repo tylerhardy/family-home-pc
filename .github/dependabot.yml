@@ -1,0 +1,11 @@
+# Weekly pull requests when a pinned GitHub action or a test package has a new release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: nuget
+    directory: /tests
+    schedule:
+      interval: weekly

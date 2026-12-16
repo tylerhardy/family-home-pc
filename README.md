@@ -16,7 +16,8 @@ It's two parts you run yourself, with no cloud service:
 - **The server** (`server/`): one Python file, standard library only, and the parent page. It needs a proxy in
   front that signs parents in (see [Install](#install)).
 - **The PC app** (`agent/`): a small tray app for Windows 10 and 11 (C#, .NET 8), one per PC, that reports to
-  your server and carries out its commands.
+  your server and carries out its commands. Its rules (what a session's end closes, the tray icon, the offline PIN)
+  live in `core/`, with nothing from Windows in them, and are tested in `tests/`.
 
 ## What it does
 
@@ -56,7 +57,7 @@ It's two parts you run yourself, with no cloud service:
 2. Set `PAGE_URL` to the page's address. Changes must come from that origin.
 3. Put the release's `PcAgent.exe`, `install.ps1` and `version.json` in `data/agent/`; the page offers them.
 
-Tests: `cd server && python3 -m unittest test_server`.
+Tests: `cd server && python3 -m unittest test_server`. The app's: `dotnet test tests`. Lint: `ruff check server`.
 
 **Each PC.** Signed in as the account the kids use:
 
@@ -85,6 +86,11 @@ of open-source projects is planned. Each release lists SHA-256 sums for its file
 
 - Committers and reviewers: [@tylerhardy](https://github.com/tylerhardy)
 - Approvers: [@tylerhardy](https://github.com/tylerhardy)
+
+## Contributing
+
+Bug reports and ideas are welcome as issues. Before writing code, open an issue first: see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
