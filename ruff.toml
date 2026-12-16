@@ -1,0 +1,7 @@
+# Python lint for the server. Pinned rule sets, so a new ruff release doesn't fail the build with new rules.
+target-version = "py313"
+line-length = 130
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "RUF"]
+ignore = ["E501"]   # long lines are the house style

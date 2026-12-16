@@ -87,6 +87,7 @@ import time
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import ClassVar
 
 PAGE_VERSION = "0.8.6"
 MIN_AGENT = (0, 2, 0)        # the oldest PC app that runs commands
@@ -546,8 +547,9 @@ def tick(store, pid, t):
         store.save()
 
 
-def apply_report(store, pid, body, t=None, notifier=NoNotifier()):
+def apply_report(store, pid, body, t=None, notifier=None):
     """Takes a PC's report: counts the stretch since its last one into the session. Returns what the PC needs back."""
+    notifier = notifier or NoNotifier()
     t = time.time() if t is None else t
     rep = clean_report(body, t)
     st = store.state["settings"]
@@ -579,9 +581,8 @@ def apply_report(store, pid, body, t=None, notifier=NoNotifier()):
                            f"{st['grace_minutes']} min to save, then the apps close and the PC locks.")
         if s and not rep["locked"] and not rep["bye"]:
             s["seen_at"] = t
-        if prev is None or prev.get("bye"):
-            if not rep["bye"]:
-                store.event(pid, "hello", t, version=rep["version"])
+        if (prev is None or prev.get("bye")) and not rep["bye"]:
+            store.event(pid, "hello", t, version=rep["version"])
         if s and (not prev or prev.get("bye") or prev["exe"] != rep["exe"]) and rep["exe"] and not rep["bye"]:
             store.event(pid, "front", t, exe=rep["exe"], name=rep["name"])
         if rep["bye"] and not (prev and prev.get("bye")):
@@ -681,7 +682,9 @@ def weekly_text(store, t):
     """The weekly summary: Monday 00:00 of this week to now, against the whole week before."""
     today = day_of(t)
     monday = today - dt.timedelta(days=today.weekday())
-    at = lambda d: dt.datetime.combine(d, dt.time()).astimezone().timestamp()
+    def at(d):
+        return dt.datetime.combine(d, dt.time()).astimezone().timestamp()
+
     this, prev = week_rows(store, at(monday), t), week_rows(store, at(monday - dt.timedelta(days=7)), at(monday))
     kids = list(dict.fromkeys([x["kid"] or "" for x in this + prev]))
     if not kids:
@@ -708,7 +711,8 @@ def weekly_text(store, t):
 def weekly_due(store, t):
     """Sunday from WEEKLY_HOUR, once per ISO week, when it's on."""
     now = dt.datetime.fromtimestamp(t).astimezone()
-    week = "%d-W%02d" % now.isocalendar()[:2]
+    year, wk = now.isocalendar()[:2]
+    week = f"{year}-W{wk:02d}"
     if store.state["settings"]["weekly_summary"] and now.weekday() == 6 and now.hour >= WEEKLY_HOUR \
             and store.state.get("weekly_sent") != week:
         return week
@@ -749,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "pc-companion"
 
     def log_message(self, fmt, *args):
-        print("%s %s" % (self.command, self.path.split("?")[0]), flush=True)
+        print(f"{self.command} {self.path.split('?')[0]}", flush=True)
 
     def send(self, code, obj=None, ctype="application/json", extra=None):
         body = b"" if obj is None else (obj if isinstance(obj, bytes) else json.dumps(obj).encode())
@@ -775,7 +779,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("a JSON object is required")
         return obj
 
-    NO_PROXY = {"error": "this server has no login of its own: put a proxy that signs parents in and sets Remote-User "
+    NO_PROXY: ClassVar[dict] = {"error": "this server has no login of its own: put a proxy that signs parents in and sets Remote-User "
                          "in front of it, then start it with TRUST_PROXY_AUTH=1"}
 
     def parent_ok(self, changing):

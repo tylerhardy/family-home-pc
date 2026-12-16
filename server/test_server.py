@@ -72,11 +72,11 @@ class TestAuth(Base):
     def test_reports_need_a_known_token(self):
         self.assertEqual(self.call("PUT", "/pc/report", {}, parent=False, origin=None)[0], 401)
         self.assertEqual(self.call("PUT", "/pc/report", {}, parent=False, origin=None, token="nope")[0], 401)
-        pid, tok = self.add_pc()
+        _pid, tok = self.add_pc()
         self.assertEqual(self.call("PUT", "/pc/report", {"exe": "game.exe", "idle_s": 1}, parent=False, origin=None, token=tok)[0], 200)
 
     def test_the_token_is_kept_only_as_a_hash(self):
-        pid, tok = self.add_pc()
+        _pid, tok = self.add_pc()
         with open(os.path.join(self.tmp.name, "state.json")) as f:
             self.assertNotIn(tok, f.read())
 
@@ -261,7 +261,7 @@ class TestPage(Sessions):
         self.start()
         self.rep(0, exe="game.exe")
         self.rep(15, exe="explorer.exe")
-        code, v = self.call("PUT", f"/api/session?id={self.pid}", {"end": True})
+        _code, v = self.call("PUT", f"/api/session?id={self.pid}", {"end": True})
         self.assertIsNone(v["session"])
         cmd = self.store.state["pcs"][self.pid]["commands"][-1]
         self.assertEqual((cmd["action"], cmd["value"]), ("end", ["game.exe"]))
@@ -520,7 +520,8 @@ class TestStartOnPc(Sessions):
         S.Handler.notifier = N()
         self.addCleanup(setattr, S.Handler, "notifier", S.NoNotifier())
         self.call("PUT", "/api/settings", {"kids": ["Sam", "Ana"]})
-        go = lambda **b: self.call("POST", "/pc/start", b, parent=False, origin=None, token=self.tok)
+        def go(**b):
+            return self.call("POST", "/pc/start", b, parent=False, origin=None, token=self.tok)
         self.assertEqual(go(kid="Nobody")[0], 400)
         code, r = go(kid="Ana")
         self.assertEqual((code, r["session"]["kid"]), (200, "Ana"))
