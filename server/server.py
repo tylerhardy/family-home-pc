@@ -60,7 +60,7 @@ Routes:
   PUT  /api/answer?id=        {allow: bool, minutes?, kid?}: answers the PC's open request
   PUT  /api/command?id=       {action, value?}: message (value: text), close (value: process id), lock, signout,
                               restart, shutdown, update (the PC fetches the newest app from /pc/agent and checks
-                              its SHA-256 against DATA/agent/version.json, which pc-agent/build.sh writes)
+                              its SHA-256 against DATA/agent/version.json, from the release)
   GET  /api/screenshot?id=    the PC's newest screenshot (JPEG), while it's fresh and the session runs
   GET  /api/agent/<file>      the PC app's files (PcAgent.exe, install.ps1) from DATA/agent
   GET  /icon.svg, /icon-180.png, /icon-512.png, /manifest.webmanifest   the page's icons
@@ -165,7 +165,7 @@ def version_ok(v, least=MIN_AGENT):
 
 
 def latest_agent(agent_dir):
-    """The PC app the page offers: {version, sha256}, written by pc-agent/build.sh."""
+    """The PC app the page offers: {version, sha256}, the release's version.json."""
     try:
         with open(os.path.join(agent_dir, "version.json")) as f:
             v = json.load(f)
