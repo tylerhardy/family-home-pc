@@ -5,7 +5,7 @@ Timed sessions for kids on a shared Windows PC, run from a parent page on your p
 A parent presses **Start** on the page, picks the kid and a length, and unlocks the PC. Time counts only while
 the kid is playing: a game pauses after a couple of minutes with no keyboard, mouse or controller input, and a
 browser counts the whole time it's in front. When time is up, the sound mutes, a countdown pill sits on top (it can be dragged aside, not closed)
-and its last minute covers it; then the games used in the session close and the PC locks. **Outside a session
+until the end; then the games used in the session close and the PC locks. **Outside a session
 nothing is counted, recorded or controlled**, so another adult or homework on the same Windows account is left alone.
 
 It's two parts you run yourself, with no cloud service:

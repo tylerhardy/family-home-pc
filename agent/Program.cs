@@ -6,7 +6,7 @@
 // Nothing is timed or controlled outside a session, which a parent starts from the page. The kids see a round tray
 // icon: the minutes left, II paused, ! time's up, a dash with no session. A kid starts their own session from its window
 // (today's default length, one button per kid); the menu asks for more time or a pause, resumes, or ends the session. It warns at 5 and 1 minutes left; at time up a grace follows (the sound off, a
-// countdown pill that can be dragged but not closed, the screen covered in its last minute), and then the apps used in the session close and the PC locks.
+// countdown pill that can be dragged but not closed, to the end), and then the apps used in the session close and the PC locks.
 //
 // It runs in the signed-in user's session (a scheduled task at sign-in, from install.ps1) because only a program in
 // that session can see the foreground window and the input. A hidden window receives Windows' sign-out, shutdown and
@@ -50,6 +50,7 @@ static class Native
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder s, ref int size);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
     [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool ExitWindowsEx(uint flags, uint reason);
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
@@ -841,6 +842,11 @@ sealed class GraceBar : Form
         if (x != Left || y != Top) Location = new Point(x, y);
     }
 
+    /// Back on top without taking focus. Form.TopMost would call SetWindowPos without SWP_NOACTIVATE, which took the
+    /// focus every second and closed the tray menu and the status window as soon as they opened (0.8.5 and earlier).
+    public void KeepOnTop() =>
+        Native.SetWindowPos(Handle, (IntPtr)(-1) /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 /* NOSIZE, NOMOVE, NOACTIVATE */);
+
     public void SetLeft(double s)
     {
         var t = $"Time's up: save and quit · {(int)s / 60}:{(int)s % 60:00}";
@@ -878,50 +884,9 @@ sealed class GraceBar : Form
     }
 }
 
-/// Covers one screen in the last minute of the grace. Alt+F4 is refused; only the app closes it.
-sealed class Cover : Form
-{
-    readonly Label sub;
-    readonly Button? ask;
-
-    public Cover(Screen s, Action done, Action askMore)
-    {
-        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; Bounds = s.Bounds;
-        TopMost = true; ShowInTaskbar = false; BackColor = Color.FromArgb(14, 17, 22); ForeColor = Color.White;
-        int w = s.Bounds.Width, h = s.Bounds.Height;
-        Controls.Add(new Label { Text = "Time's up", Font = new Font("Segoe UI", 44, FontStyle.Bold), AutoSize = false,
-            TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(0, h / 2 - 170, w, 100) });
-        sub = new Label { Font = new Font("Segoe UI", 20), AutoSize = false, TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = Color.FromArgb(220, 224, 232), Bounds = new Rectangle(0, h / 2 - 60, w, 80) };
-        Controls.Add(sub);
-        if (s.Primary)
-        {
-            var lockNow = new Button { Text = "I've saved, lock now", Font = new Font("Segoe UI", 16), Size = new Size(320, 64),
-                Location = new Point(w / 2 - 330, h / 2 + 50), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(44, 107, 224), ForeColor = Color.White };
-            lockNow.Click += (_, _) => done();
-            ask = new Button { Text = "Ask for more time", Font = new Font("Segoe UI", 16), Size = new Size(320, 64),
-                Location = new Point(w / 2 + 10, h / 2 + 50), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(40, 44, 52), ForeColor = Color.White };
-            ask.Click += (_, _) => askMore();
-            Controls.Add(lockNow); Controls.Add(ask);
-        }
-    }
-
-    public void SetLeft(double s, bool asked)
-    {
-        sub.Text = $"Save now. Games close and the PC locks in {(int)s / 60}:{(int)s % 60:00}.";
-        if (ask != null) { ask.Enabled = !asked; ask.Text = asked ? "Asked: waiting" : "Ask for more time"; }
-    }
-
-    protected override void OnFormClosing(FormClosingEventArgs e)
-    {
-        if (e.CloseReason == CloseReason.UserClosing && Tag == null) e.Cancel = true;
-        base.OnFormClosing(e);
-    }
-}
-
 sealed class Agent : Form
 {
-    public const string Version = "0.8.5";
+    public const string Version = "0.8.6";
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };
@@ -939,7 +904,6 @@ sealed class Agent : Form
     Reply? last;
     DateTime lastOk = DateTime.MinValue, graceEnds;
     List<GraceBar>? bars;
-    List<Cover>? covers;
     double sessionStart;
     bool sending, asleep, greeted, warned5, warned1, muted, wasMuted;
     string warnedFor = "", endedFor = "", iconKey = "";
@@ -1054,6 +1018,7 @@ sealed class Agent : Form
         }
         var tip = "PC time: " + Status();
         tray.Text = tip.Length > 127 ? tip[..127] : tip;
+        if (tray.ContextMenuStrip?.Visible == true) return;   // reshaping an open menu can close it; it catches up when shut
         itLeft.Text = "Open PC time · " + (s == null ? "no session" : s.state == "grace" ? "time's up" : s.state == "paused" ? "paused" : Mins(s.left_s) + " left");
         var asked = last?.request?.kind;
         itStart.Visible = s == null;
@@ -1453,25 +1418,14 @@ sealed class Agent : Form
         Sound(true);                                       // again every second: the volume keys can't undo it
         bars ??= new List<GraceBar> { new GraceBar() };
         foreach (var b in bars) if (!b.Visible) b.Show();
-        foreach (var b in bars) { b.SetLeft(left); b.TopMost = true; }
+        foreach (var b in bars) { b.SetLeft(left); b.KeepOnTop(); }
         if (panel.Visible) panel.Refill();
-        if (left <= 60 && covers == null)
-        {
-            covers = Screen.AllScreens.Select(sc => new Cover(sc, () => _ = Done(), () => _ = Ask("more"))).ToList();
-            foreach (var c in covers) c.Show();
-        }
-        if (covers != null)
-        {
-            foreach (var c in covers) { c.SetLeft(left, last?.request?.kind == "more"); c.TopMost = true; }
-            if (Form.ActiveForm is not Cover) covers.FirstOrDefault(c => Screen.FromControl(c).Primary)?.Activate();
-        }
-        if (left > 60) UpdateTray();
+        UpdateTray();
     }
 
     void HideGrace()
     {
         if (bars != null) { foreach (var b in bars) { b.Tag = true; b.Close(); } bars = null; }
-        if (covers != null) { foreach (var c in covers) { c.Tag = true; c.Close(); } covers = null; }
         Sound(false);
     }
 

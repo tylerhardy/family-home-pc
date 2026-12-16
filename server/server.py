@@ -17,7 +17,7 @@ is locked, the session is paused, or the app in front is on the free list; other
 in front, or the keyboard, mouse or a controller was used in the last idle_seconds (15 s at the least: a PC reports
 every 15 s). The previous report decides,
 since it describes the stretch after it. When the counted time reaches the session's length, a grace of
-grace_minutes begins (the PC mutes, shows a countdown, covers the screen in the last minute); at its end the PC
+grace_minutes begins (the PC mutes, shows a countdown pill to the end); at its end the PC
 closes every app used in the session and locks. "End now" on the page does that at once.
 
 A session also ends when the PC signs out or shuts down, or stays locked, asleep or silent for AWAY_END seconds, so
@@ -88,7 +88,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PAGE_VERSION = "0.8.5"
+PAGE_VERSION = "0.8.6"
 MIN_AGENT = (0, 2, 0)        # the oldest PC app that runs commands
 MIN_UPDATER = (0, 4, 0)      # the oldest PC app that can update itself
 MIN_SCREEN = (0, 6, 0)       # the oldest PC app that takes screenshots
