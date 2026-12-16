@@ -1,7 +1,7 @@
 # Family Home PC
 
-Part of **Family Home Streaming**, with [Family Home TV](https://github.com/tylerhardy/family-home-tv): the house rules, sent from a
-parent's phone to each screen.
+Part of **Family Home Screen**, with [Family Home TV](https://github.com/tylerhardy/family-home-tv): the house rules, sent from a
+parent's phone to each screen in the home.
 
 Timed sessions for kids on a shared Windows PC, run from a parent page on your phone.
 
