@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace PcAgent;
 
 sealed record Config(string url, string token);

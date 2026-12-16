@@ -6,19 +6,8 @@ sealed partial class Agent
     void UpdateTray()
     {
         var s = S;
-        string text; Color bg;
-        var grey = Color.FromArgb(95, 103, 117);
-        if (last == null || !Online) { text = "?"; bg = grey; }
-        else if (s == null) { text = ""; bg = grey; }
-        else if (s.state == "grace") { text = "!"; bg = Color.FromArgb(190, 40, 40); }
-        else if (s.state == "paused") { text = "II"; bg = Theme.Yellow; }
-        else
-        {
-            var m = (int)Math.Ceiling(Math.Max(0, s.left_s) / 60);
-            text = m >= 100 ? $"{m / 60}h" : m.ToString();
-            // Yellow while the time isn't counting (idle, locked, a free app); otherwise by the time left.
-            bg = !last.counting ? Theme.Yellow : m <= 5 ? Color.FromArgb(190, 40, 40) : m <= 10 ? Color.FromArgb(200, 110, 0) : Color.FromArgb(31, 138, 76);
-        }
+        var (text, tone) = TrayLook.For(last, Online);
+        var bg = Theme.Of(tone);
         var key = text + bg.ToArgb();
         if (key != iconKey)
         {
@@ -30,7 +19,7 @@ sealed partial class Agent
         var tip = "PC time: " + Status();
         tray.Text = tip.Length > 127 ? tip[..127] : tip;
         if (tray.ContextMenuStrip?.Visible == true) return;   // reshaping an open menu can close it; it catches up when shut
-        itLeft.Text = "Open PC time · " + (s == null ? "no session" : s.state == "grace" ? "time's up" : s.state == "paused" ? "paused" : Mins(s.left_s) + " left");
+        itLeft.Text = TrayLook.MenuLine(s);
         var asked = last?.request?.kind;
         itStart.Visible = s == null;
         itStart.Enabled = last != null;

@@ -1,5 +1,6 @@
 namespace PcAgent;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1838", Justification = "Called a few times every 15 s; StringBuilder marshalling is proven here and a rewrite is untestable off Windows.")]
 static class Native
 {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

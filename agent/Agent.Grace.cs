@@ -35,7 +35,7 @@ sealed partial class Agent
         else if (muted) { Audio.Mute(wasMuted); muted = false; }
     }
 
-    void Warn(string text)
+    static void Warn(string text)
     {
         Note.Show(text, 20, warn: true);
     }

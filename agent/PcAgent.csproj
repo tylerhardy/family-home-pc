@@ -22,6 +22,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../core/PcAgent.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
   </ItemGroup>
 </Project>

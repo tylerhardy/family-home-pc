@@ -24,10 +24,10 @@ sealed partial class Agent
         var w = Native.GetForegroundWindow();
         if (w != IntPtr.Zero)
         {
-            Native.GetWindowThreadProcessId(w, out var pid);
+            _ = Native.GetWindowThreadProcessId(w, out var pid);       // 0 if the window is gone
             if (Procs.Of(pid) is { } p) { exe = p.exe; name = p.name; }
             var sb = new StringBuilder(256);
-            Native.GetWindowText(w, sb, sb.Capacity);
+            _ = Native.GetWindowText(w, sb, sb.Capacity);              // an empty title if it has none
             title = sb.ToString();
         }
         var body = new Dictionary<string, object?>
@@ -52,7 +52,7 @@ sealed partial class Agent
             if (Native.DwmGetWindowAttribute(h, 14 /* DWMWA_CLOAKED */, out var cloaked, 4) == 0 && cloaked != 0) return true;
             var sb = new StringBuilder(256);
             if (Native.GetWindowText(h, sb, sb.Capacity) == 0) return true;
-            Native.GetWindowThreadProcessId(h, out var pid);
+            if (Native.GetWindowThreadProcessId(h, out var pid) == 0) return true;   // the window just closed
             if (seen.ContainsKey(pid) || Procs.Of(pid) is not { } p || Procs.Hidden.Contains(p.exe)) return true;
             seen[pid] = new AppInfo(p.exe, (int)pid, sb.ToString(), p.name);
             return seen.Count < 40;
@@ -112,27 +112,10 @@ sealed partial class Agent
         catch { return (0, null, "Can't reach the server."); }
     }
 
-    int offlineFails;
-    DateTime offlineLockedUntil;
+    readonly PinGuard offlinePin = new();
 
     /// With the server down: checks the PIN against the hash the server last sent, with its own limit on tries.
-    public bool PinOffline(string pin, out string why)
-    {
-        why = "";
-        if (DateTime.UtcNow < offlineLockedUntil) { why = "Too many wrong PINs. Try again in a few minutes."; return false; }
-        var rec = last?.pin ?? LoadPin();
-        if (rec == null) { why = "Can't reach the server, and no parent PIN is known on this PC yet."; return false; }
-        try
-        {
-            var h = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(pin), Convert.FromHexString(rec.salt),
-                rec.iter, System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
-            if (System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(h, Convert.FromHexString(rec.hash))) { offlineFails = 0; return true; }
-        }
-        catch { }
-        if (++offlineFails >= 5) { offlineFails = 0; offlineLockedUntil = DateTime.UtcNow.AddMinutes(10); }
-        why = "Wrong PIN.";
-        return false;
-    }
+    public bool PinOffline(string pin, out string why) => offlinePin.Check(last?.pin ?? LoadPin(), pin, out why);
 
     static string PinPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PcCompanion", "pin.json");
     string pinSaved = "";

@@ -1,0 +1,8 @@
+<Project>
+  <!-- For every project: warnings fail the build, and .NET's own code analysis runs at its recommended level. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+</Project>

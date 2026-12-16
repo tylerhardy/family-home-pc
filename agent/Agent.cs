@@ -87,12 +87,6 @@ sealed partial class Agent : Form
     public int GraceMinutes => last?.grace_minutes ?? 5;
     public (Reply? reply, bool online, double graceLeft) Snapshot() => (last, Online, GraceLeft);
 
-    public static string Mins(double s)
-    {
-        var m = (int)Math.Round(Math.Max(0, s) / 60);
-        return m < 60 ? $"{m} min" : $"{m / 60} h" + (m % 60 > 0 ? $" {m % 60} min" : "");
-    }
-
     string Status()
     {
         if (last == null) return Online ? "PC time is on." : "PC time can't reach the server yet.";
@@ -100,8 +94,8 @@ sealed partial class Agent : Form
         var t = s == null ? "No session: nothing is being timed."
             : s.state == "grace" ? $"Time's up. Save now: closing in {(int)GraceLeft / 60}:{(int)GraceLeft % 60:00}."
             : s.state == "paused" ? "The session is paused."
-            : !last.counting ? $"{Mins(s.left_s)} left, not counting now (no input, or a free app)."
-            : $"{Mins(s.left_s)} left" + (s.kid != null ? $" for {s.kid}." : ".");
+            : !last.counting ? $"{Format.Mins(s.left_s)} left, not counting now (no input, or a free app)."
+            : $"{Format.Mins(s.left_s)} left" + (s.kid != null ? $" for {s.kid}." : ".");
         if (last.request != null) t += last.request.kind switch { "start" => " You asked to start.", "more" => " You asked for more time.", _ => " You asked for a pause." };
         if (!Online) t += " (Can't reach the server.)";
         return t;

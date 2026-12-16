@@ -112,7 +112,7 @@ sealed class ParentWindow : Form
         var (r, _, _) = agent.Snapshot();
         var s = r?.session;
         head.Text = offline ? "Parent (offline)" : s == null ? "Parent · no session" : $"Parent · {s.kid ?? "session"}: " +
-            (s.state == "paused" ? "paused" : s.state == "grace" ? "time's up" : $"{Agent.Mins(s.left_s)} left");
+            (s.state == "paused" ? "paused" : s.state == "grace" ? "time's up" : $"{Format.Mins(s.left_s)} left");
         msg.Text = offline ? "The server can't be reached: only closing the app or locking works from here." : "";
         tabs.Visible = true;
         body.Top = (int)(128 * k);
@@ -155,7 +155,7 @@ sealed class ParentWindow : Form
             body.Controls.Add(Btn("Start session", true, () => Do("start", new() { ["kid"] = kids.SelectedItem as string, ["minutes"] = (int)minutes.Value })));
             return;
         }
-        body.Controls.Add(Lbl($"{Agent.Mins(s.allowed_s)} session, {Agent.Mins(s.counted_s)} played."));
+        body.Controls.Add(Lbl($"{Format.Mins(s.allowed_s)} session, {Format.Mins(s.counted_s)} played."));
         body.Controls.Add(Btn("+15 minutes", true, () => Do("add", new() { ["add"] = 15 })));
         body.Controls.Add(Btn("+5 minutes", false, () => Do("add", new() { ["add"] = 5 })));
         body.Controls.Add(Btn("−15 minutes", false, () => Do("add", new() { ["add"] = -15 })));
@@ -221,7 +221,7 @@ sealed class ParentWindow : Form
         body.Controls.Add(Lbl("Per kid", true));
         if (kids.Count == 0) body.Controls.Add(Lbl("No sessions yet."));
         foreach (var kid in kids)
-            body.Controls.Add(Lbl($"{(kid == "" ? "No name" : kid)}: today {Agent.Mins(i.today.GetValueOrDefault(kid))} · 7 days {Agent.Mins(i.week.GetValueOrDefault(kid))}"));
+            body.Controls.Add(Lbl($"{(kid == "" ? "No name" : kid)}: today {Format.Mins(i.today.GetValueOrDefault(kid))} · 7 days {Format.Mins(i.week.GetValueOrDefault(kid))}"));
         body.Controls.Add(Lbl("Recent sessions", true));
         if (i.sessions.Count == 0) body.Controls.Add(Lbl("None yet."));
         var why = new Dictionary<string, string> { ["time"] = "time ran out", ["parent"] = "ended by a parent", ["kid"] = "stopped on their own",
@@ -229,7 +229,7 @@ sealed class ParentWindow : Form
         foreach (var x in i.sessions)
         {
             var at = DateTimeOffset.FromUnixTimeSeconds((long)x.start).LocalDateTime;
-            var l = Lbl($"{at:ddd h:mm tt} · {x.kid ?? "no name"} · {Agent.Mins(x.counted_s)} · {why.GetValueOrDefault(x.why, x.why)}");
+            var l = Lbl($"{at:ddd h:mm tt} · {x.kid ?? "no name"} · {Format.Mins(x.counted_s)} · {why.GetValueOrDefault(x.why, x.why)}");
             body.Controls.Add(l);
         }
     }

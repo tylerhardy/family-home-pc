@@ -111,29 +111,12 @@ sealed partial class Agent
     void EndSession(List<string> apps)
     {
         HideGrace();
-        var set = new HashSet<string>(apps, StringComparer.OrdinalIgnoreCase);
         var me = Process.GetCurrentProcess().SessionId;
         var since = sessionStart > 0 ? DateTimeOffset.FromUnixTimeSeconds((long)sessionStart).LocalDateTime.AddSeconds(-5) : DateTime.MaxValue;
         var all = Process.GetProcesses().Where(p => p.SessionId == me && p.Id != Environment.ProcessId).ToDictionary(p => p.Id);
         static DateTime? Started(Process p) { try { return p.StartTime; } catch { return null; } }
-        bool Closable(Process p) => Procs.Of((uint)p.Id, fresh: true) is { } i && !Procs.Hidden.Contains(i.exe);
-        var pick = new HashSet<int>();
-        foreach (var p in all.Values)
-            if (Procs.Of((uint)p.Id, fresh: true) is { } i && set.Contains(i.exe) && !Procs.Hidden.Contains(i.exe)) pick.Add(p.Id);
-        foreach (var a in Apps())
-            if (all.TryGetValue(a.pid, out var p) && Started(p) is { } st && st >= since && Closable(p)) pick.Add(a.pid);
-        // Their children, grandchildren and so on, when the child started after its parent (not a reused id).
-        var parents = Native.Parents();
-        var queue = new Queue<int>(pick);
-        while (queue.Count > 0)
-        {
-            var parent = queue.Dequeue();
-            var pst = all.TryGetValue(parent, out var pp) ? Started(pp) : null;
-            foreach (var (child, par) in parents)
-                if (par == parent && !pick.Contains(child) && all.TryGetValue(child, out var c) && Closable(c)
-                    && pst is { } ps && Started(c) is { } cs && cs >= ps)
-                { pick.Add(child); queue.Enqueue(child); }
-        }
+        var info = all.ToDictionary(kv => kv.Key, kv => new ProcInfo(Procs.Of((uint)kv.Key, fresh: true)?.exe, Started(kv.Value)));
+        var pick = SessionEnd.Pick(info, apps, Apps().Select(a => a.pid), Native.Parents(), since, Procs.Hidden);
         Close(pick.Select(id => all[id]).ToList());
         Native.LockWorkStation();
         Sound(false);

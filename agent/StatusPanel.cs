@@ -62,12 +62,12 @@ sealed class StatusPanel : Form
         var s = r?.session;
         var asked = r?.request?.kind;
         title.Text = s?.kid ?? "PC time";
-        sub.Text = !online ? "Can't reach the server" : s == null ? "No session" : s.state == "paused" ? "Paused" : $"{Agent.Mins(s.allowed_s)} session";
+        sub.Text = !online ? "Can't reach the server" : s == null ? "No session" : s.state == "paused" ? "Paused" : $"{Format.Mins(s.allowed_s)} session";
         var list = new List<(string text, bool primary, Action act)>();
         if (s == null)
         {
             ring = ("–", "no session", 0, Theme.Grey);
-            var len = Agent.Mins((r?.default_minutes ?? 30) * 60);
+            var len = Format.Mins((r?.default_minutes ?? 30) * 60);
             var kids = r?.kids ?? new List<string>();
             line.Text = !online ? "Can't reach the server, so a session can't start." : kids.Count > 0 ? $"Who's playing? Your session is {len}." : $"Start when it's your turn: {len}.";
             if (online)

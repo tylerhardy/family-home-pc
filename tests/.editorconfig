@@ -1,0 +1,4 @@
+# Test names read as sentences (xUnit's convention), and a test's arrays are built once per run.
+[*.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1861.severity = none
