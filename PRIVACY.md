@@ -1,6 +1,6 @@
 # Privacy
 
-Family PC Time has no cloud service and sends nothing to its authors. The PC app talks only to the server whose
+Family Home PC has no cloud service and sends nothing to its authors. The PC app talks only to the server whose
 address is given when it's installed; you run that server.
 
 ## What the PC app sends to your server

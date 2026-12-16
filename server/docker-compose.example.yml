@@ -1,7 +1,7 @@
 # An example: the server on its own. Put a proxy that signs parents in (forward auth, such as Authelia or
 # Authentik) in front of / and /api/, and leave /pc/ open to the PCs: they carry their own keys.
 services:
-  family-pc-time:
+  family-home-pc:
     image: python:3.13-slim
     restart: always
     command: ["python3", "-u", "/app/server.py", "--port", "8766", "--data", "/data"]

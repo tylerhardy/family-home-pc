@@ -13,8 +13,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <AssemblyName>PcAgent</AssemblyName>
     <Version>0.8.6</Version>
-    <Product>Family PC Time</Product>
-    <AssemblyTitle>Family PC Time</AssemblyTitle>
+    <Product>Family Home PC</Product>
+    <AssemblyTitle>Family Home PC</AssemblyTitle>
     <Description>Timed sessions for kids on a shared Windows PC, run from a self-hosted parent page.</Description>
     <Copyright>MIT License</Copyright>
     <ApplicationIcon>app.ico</ApplicationIcon>
