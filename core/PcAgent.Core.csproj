@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The PC app's rules, with nothing from Windows in them, so they build and are tested on any OS. -->
+  <!-- The PC app's rules, apart from the UI. They build and are tested on any OS; SessionLock only calls Windows on Windows. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>

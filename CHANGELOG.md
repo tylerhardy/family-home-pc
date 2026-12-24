@@ -2,8 +2,10 @@
 
 What changed for the people using it. Versions are the PC app's (`agent/PcAgent.csproj`) and match the release tags.
 
-## Unreleased
+## 0.8.7 (2026-12-24)
 
+- The PC app notices a locked screen on Windows 11. It reported a locked PC as idle, so a session on a PC locked by
+  hand might not have ended after 15 minutes.
 - With two or more PCs, the Today tab starts with one line per PC: who, what, and the time left. Tap it for the card.
 - "Now playing" counts from the start of the session, not from before it.
 - The app's rules moved into `core/`, with tests; warnings now fail the build, and the server is linted. No change

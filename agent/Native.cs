@@ -66,9 +66,11 @@ static class Native
         return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.dwTime) / 1000.0 : 0;
     }
 
-    /// The lock screen (and the UAC prompt) is a different desktop: switching to the input desktop fails then.
+    /// Locked, or at a prompt that takes over the screen. The sign-in and UAC prompts are on a different desktop:
+    /// switching to the input desktop fails then.
     public static bool Locked()
     {
+        if (SessionLock.Locked() == true) return true;
         var d = OpenInputDesktop(0, false, 0x0100 /* DESKTOP_SWITCHDESKTOP */);
         if (d == IntPtr.Zero) return true;
         try { return !SwitchDesktop(d); } finally { CloseDesktop(d); }
