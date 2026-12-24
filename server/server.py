@@ -641,7 +641,7 @@ def pc_view(store, pid, t, latest=None):
         "self_update": version_ok(version, MIN_UPDATER),
         # What's in front and the open apps only inside a session: outside one, the PC is someone else's business.
         "now": ({**{k: rep[k] for k in ("exe", "name", "title", "active", "locked", "idle_s", "pad_idle_s", "pad", "apps")},
-                 "since": round(rep.get("front_since") or rep["t"])}
+                 "since": round(max(rep.get("front_since") or rep["t"], s["start"]))}
                 if online and s else None),
         "screen_ok": version_ok(version, MIN_SCREEN),
         "shot_at": round(store.shots[pid]["at"]) if s and pid in store.shots and t - store.shots[pid]["at"] <= SHOT_KEEP else None,

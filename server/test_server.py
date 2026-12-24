@@ -509,6 +509,13 @@ class TestScreenshot(Sessions):
         self.rep(45, exe="other.exe")
         self.assertEqual(S.pc_view(self.store, self.pid, self.t + 45)["now"]["since"], round(self.t + 30))
 
+    def test_now_playing_starts_with_the_session(self):
+        self.rep(0, exe="chrome.exe")
+        self.start(at=600)
+        self.rep(610, exe="chrome.exe")
+        v = S.pc_view(self.store, self.pid, self.t + 610)
+        self.assertEqual(v["now"]["since"], round(self.t + 600))
+
 
 class TestStartOnPc(Sessions):
     def test_a_kid_starts_on_the_pc_with_the_default_length(self):

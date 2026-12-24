@@ -5,6 +5,7 @@ What changed for the people using it. Versions are the PC app's (`agent/PcAgent.
 ## Unreleased
 
 - With two or more PCs, the Today tab starts with one line per PC: who, what, and the time left. Tap it for the card.
+- "Now playing" counts from the start of the session, not from before it.
 - The app's rules moved into `core/`, with tests; warnings now fail the build, and the server is linted. No change
   in how it behaves.
 
