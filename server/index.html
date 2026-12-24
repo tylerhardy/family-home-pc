@@ -65,6 +65,17 @@ h3 { font-size: 15px; margin: 0; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; }
 .row > span { min-width: 0; overflow-wrap: anywhere; }
 .sub { color: var(--mut); font-size: 13px; }
+section.sum { padding: 4px 14px; gap: 0; }
+.sum button { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 10px; gap: 4px 12px; align-items: center; width: 100%; text-align: left;
+  padding: 11px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+.sum button:first-child { border-top: 0; }
+.sum .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--mut); }
+.sum .dot.on { background: var(--on); } .sum .dot.rest { background: var(--idle); } .sum .dot.over { background: var(--red); }
+.sum .line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum .left { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.sum .left b { display: block; font-size: 18px; }
+.sum .go { color: var(--mut); font-size: 20px; }
+.sum .meter { grid-column: 2 / 4; height: 5px; }
 .big { font-size: 20px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .huge { font-size: 34px; font-weight: 700; line-height: 1.1; }
 .on { color: var(--on); } .warn { color: var(--warn); }
@@ -302,9 +313,32 @@ function stateOf(pc) {
 const open = {};   // which <details> the parent opened, kept across the 5 s refresh
 function keep(key, d) { d.open = !!open[key]; d.ontoggle = () => open[key] = d.open; return d; }
 
+// One line per PC above the full cards, so two kids on two PCs fit on one screen. Tap a line for its card.
+function summaryRow(pc) {
+  const s = pc.session, n = pc.now, [state] = stateOf(pc);
+  const go = () => window.scrollTo({ behavior: "smooth",   // just under the sticky header, which grows when a kid asks
+    top: window.scrollY + $("pc-" + pc.id).getBoundingClientRect().top - document.querySelector(".top").offsetHeight - 12 });
+  const line = (dot, who, doing, left, bar) => el("button", { onclick: go },
+    el("span", { class: "dot " + dot }),
+    el("span", {}, el("span", { class: "line" }, el("b", {}, who), el("span", { class: "sub" }, " · " + pc.name)),
+      el("span", { class: "line sub" }, doing.filter(Boolean).join(" · "))),
+    left || el("span"), el("span", { class: "go", "aria-hidden": "true" }, "›"), bar);
+  const ask = pc.request && (askWhat[pc.request.kind] || "Asks a parent").toLowerCase();
+  if (!s) return line("", "No session", [state.replace(" · no session", ""), ask]);
+  const over = s.state === "grace", paused = s.state === "paused", resting = paused || (n && !n.active);
+  const app = !pc.online ? state : !n ? null : n.locked ? "Locked" : n.exe ? label(n.name, n.exe) : "The desktop";
+  const time = over ? mmss(s.grace_left_s) : mins(Math.ceil(s.left_s / 60) * 60);
+  const color = over ? "var(--red)" : s.left_s <= 300 ? "var(--red)" : s.left_s <= 600 ? "var(--warn)" : "";
+  return line(!pc.online ? "" : over ? "over" : resting ? "rest" : "on", kidName(s.kid),
+    [app, !over && !paused && resting && !n.locked ? "not counting" : null, ask],
+    el("span", { class: "left" }, el("b", { style: color ? "color:" + color : null }, time), el("span", { class: "sub" }, over ? "to save" : paused ? "paused" : "left")),
+    el("span", { class: "meter" }, el("div", { style: "width:" + (over ? 100 : Math.max(0, Math.min(100, 100 - 100 * s.left_s / s.allowed_s))) + "%" + (color ? ";background:" + color : "") })));
+}
+function summaryCard() { return doc.pcs.length > 1 ? el("section", { class: "sum", "aria-label": "All PCs" }, ...doc.pcs.map(summaryRow)) : null; }
+
 function pcCard(pc) {
   const [state, cls] = stateOf(pc), s = pc.session, can = pc.commands_ok && pc.online;
-  const card = el("section", { "aria-label": pc.name }, el("h2", {}, pc.name, el("span", { class: "state " + cls }, state)));
+  const card = el("section", { id: "pc-" + pc.id, "aria-label": pc.name }, el("h2", {}, pc.name, el("span", { class: "state " + cls }, state)));
   if (pc.update) card.querySelector("h2").append(el("span", { class: "pill blue", onclick: () => showTab("pcs") }, "update"));
   if (!s) {
     card.append(el("div", { class: "idle-card" }, el("div", { class: "dot" }, "🕒"),
@@ -565,7 +599,7 @@ function kidsCard() {
   }));
 }
 function render() {
-  $("today").replaceChildren(...(doc.pcs.length ? [kidsCard(), ...doc.pcs.map(pcCard)].filter(Boolean)
+  $("today").replaceChildren(...(doc.pcs.length ? [summaryCard(), kidsCard(), ...doc.pcs.map(pcCard)].filter(Boolean)
     : [el("section", {}, el("h2", {}, "No PCs yet"), el("div", {}, "Add one on the PCs tab, then install the PC app on it."))]));
   renderRules();
   $("pc-list").replaceChildren(...doc.pcs.map(pcRow));
