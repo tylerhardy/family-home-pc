@@ -12,7 +12,7 @@
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <AssemblyName>PcAgent</AssemblyName>
-    <Version>0.8.7</Version>
+    <Version>0.8.8</Version>
     <Product>Family Home PC</Product>
     <AssemblyTitle>Family Home PC</AssemblyTitle>
     <Description>Timed sessions for kids on a shared Windows PC, run from a self-hosted parent page.</Description>

@@ -54,6 +54,15 @@ class Base(unittest.TestCase):
         return r["id"], r["token"]
 
 
+class TestVersion(unittest.TestCase):
+    def test_the_page_and_the_pc_app_have_the_same_version(self):
+        proj = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent", "PcAgent.csproj")
+        if not os.path.isfile(proj):
+            self.skipTest("the server on its own")
+        with open(proj) as f:
+            self.assertIn(f"<Version>{S.PAGE_VERSION}</Version>", f.read())
+
+
 class TestAuth(Base):
     def test_the_page_needs_the_proxy_login(self):
         self.assertEqual(self.call("GET", "/api/state", parent=False)[0], 401)

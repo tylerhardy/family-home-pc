@@ -2,7 +2,8 @@ namespace PcAgent;
 
 sealed partial class Agent : Form
 {
-    public const string Version = "0.8.6";
+    /// From <Version> in PcAgent.csproj, the only place it is written.
+    public static readonly string Version = typeof(Agent).Assembly.GetName().Version!.ToString(3);
     readonly Config cfg;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly HttpClient wait = new() { Timeout = TimeSpan.FromSeconds(45) };

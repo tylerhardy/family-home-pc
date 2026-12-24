@@ -89,7 +89,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 
-PAGE_VERSION = "0.8.6"
+PAGE_VERSION = "0.8.8"
 MIN_AGENT = (0, 2, 0)        # the oldest PC app that runs commands
 MIN_UPDATER = (0, 4, 0)      # the oldest PC app that can update itself
 MIN_SCREEN = (0, 6, 0)       # the oldest PC app that takes screenshots

@@ -2,6 +2,10 @@
 
 What changed for the people using it. Versions are the PC app's (`agent/PcAgent.csproj`) and match the release tags.
 
+## 0.8.8 (2026-12-24)
+
+- The app shows its own version again. 0.8.7 still called itself 0.8.6, so the page kept offering the update.
+
 ## 0.8.7 (2026-12-24)
 
 - The PC app notices a locked screen on Windows 11. It reported a locked PC as idle, so a session on a PC locked by
